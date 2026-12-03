@@ -1,0 +1,30 @@
+Package: RJud
+Title: Acompanhamento de Processos Judiciais por Fontes Públicas
+Version: 0.4.0
+Authors@R: person("Marlon", "Amaral", email = "marlonsouzapro@outlook.com", role = c("aut", "cre"))
+Description: Acompanha a tramitação de processos judiciais brasileiros usando
+    apenas fontes públicas e oficiais, sem certificado e sem autenticação em
+    dois fatores: a API Pública do DataJud (Conselho Nacional de Justiça), que
+    traz classe, órgão e os movimentos de todas as instâncias, e o DJEN
+    (Diário de Justiça Eletrônico Nacional), que traz as comunicações
+    processuais com o texto da decisão e a certidão em PDF. Reúne, para um
+    mesmo número de processo, as duas fontes numa visão única, descobre
+    processos pelo nome da parte ou pela OAB do advogado, e monitora novidades
+    ao longo do tempo. Não baixa autos.
+License: MIT + file LICENSE
+URL: https://github.com/biuspoly/RJud
+BugReports: https://github.com/biuspoly/RJud/issues
+Encoding: UTF-8
+Language: pt-BR
+Depends: R (>= 4.1.0)
+Imports:
+    httr2,
+    jsonlite,
+    stats,
+    tibble,
+    utils
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1

@@ -1,0 +1,220 @@
+# Fluxo de acompanhamento: descobrir por parte (varrendo o passado), acompanhar
+# em lote, baixar as decisoes e monitorar novidades. Tudo por fontes publicas,
+# sem autos e sem 2FA.
+
+#' Descobre processos de uma parte pelo DJEN
+#'
+#' Busca as comunicacoes no nome da parte (razao social), OAB/UF, e devolve a
+#' lista de processos distintos encontrados. (O DJEN filtra por nome da parte,
+#' nao por CNPJ; use a razao social; pode repetir com grafias diferentes.)
+#'
+#' O DJEN so' devolve processo que teve COMUNICACAO no periodo. Para achar
+#' processo antigo, passe `desde` (data mais velha): a funcao varre o intervalo
+#' de `ate` ate' `desde` em JANELAS de `janela_dias`, somando o que achar. Sem
+#' `desde`, faz uma unica consulta (so' o que o DJEN devolve por padrao).
+#'
+#' @param nome Razao social da parte.
+#' @param oab,uf Alternativa/complemento por advogado.
+#' @param desde Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.
+#' @param ate Data mais nova (padrao hoje).
+#' @param janela_dias Tamanho de cada janela de varredura (padrao 30).
+#' @param pausa Segundos entre janelas (educado com o servidor).
+#' @param ... Repassado a `djen_comunicacoes()` (ex. tribunal).
+#' @return Tibble com `numero`, `tribunal`, `comunicacoes` (quantas apareceram) e
+#'   `ultima_data`, um processo por linha.
+#' @examples
+#' \donttest{
+#' buscar_por_parte(nome = "BANCO BRADESCO S A")
+#' }
+#' @export
+buscar_por_parte <- function(nome = NULL, oab = NULL, uf = NULL,
+                             desde = NULL, ate = Sys.Date(), janela_dias = 30,
+                             pausa = 0.5, ...) {
+  if (is.null(nome) && is.null(oab)) stop("Informe nome (razao social) e/ou oab.")
+
+  coletar <- list()
+  if (is.null(desde)) {
+    coletar[[1]] <- djen_comunicacoes(nome = nome, oab = oab, uf = uf, ...)
+  } else {
+    ate <- as.Date(ate); desde <- as.Date(desde)
+    fim <- ate
+    while (fim >= desde) {
+      ini <- max(desde, fim - (janela_dias - 1))
+      com <- tryCatch(djen_comunicacoes(nome = nome, oab = oab, uf = uf,
+                                        data_inicio = as.character(ini),
+                                        data_fim = as.character(fim), ...),
+                      error = function(e) NULL)
+      if (!is.null(com) && nrow(com)) coletar[[length(coletar) + 1]] <- com
+      fim <- ini - 1
+      if (fim >= desde && pausa > 0) Sys.sleep(pausa)
+    }
+  }
+
+  coletar <- coletar[vapply(coletar, function(x) !is.null(x) && nrow(x) > 0, logical(1))]
+  if (!length(coletar)) {
+    return(tibble::tibble(numero = character(0), tribunal = character(0),
+                          comunicacoes = integer(0), ultima_data = character(0)))
+  }
+  todas <- do.call(rbind, coletar)
+  todas <- todas[!is.na(todas$numero) & nzchar(todas$numero), ]
+  nums <- unique(todas$numero)
+  tibble::tibble(
+    numero = nums,
+    tribunal = vapply(nums, function(n) sigla_por_numero(n) %||% NA_character_, character(1)),
+    comunicacoes = vapply(nums, function(n) sum(todas$numero == n), integer(1)),
+    ultima_data = vapply(nums, function(n) {
+      d <- todas$data[todas$numero == n]; substr(max(d, na.rm = TRUE), 1, 10)
+    }, character(1))
+  )
+}
+
+#' Acompanha uma lista de processos de uma vez
+#'
+#' Roda `acompanhar()` para cada numero e devolve UMA tabela-resumo (uma linha
+#' por processo). Os objetos completos ficam no atributo "detalhes".
+#'
+#' @param numeros Vetor de numeros CNJ.
+#' @param pausa Segundos entre processos.
+#' @param ... Repassado a `acompanhar()`.
+#' @return Tibble-resumo; `attr(x, "detalhes")` tem a lista de objetos.
+#' @examples
+#' \donttest{
+#' acompanhar_lote(c("0086189-07.2024.8.17.2001"))
+#' }
+#' @export
+acompanhar_lote <- function(numeros, pausa = 1, ...) {
+  numeros <- unique(numeros)
+  detalhes <- vector("list", length(numeros))
+  linhas <- vector("list", length(numeros))
+  for (i in seq_along(numeros)) {
+    n <- numeros[i]
+    obj <- tryCatch(acompanhar(n, ...),
+                    error = function(e) structure(list(numero = .formatar_cnj(n),
+                      dados = tibble::tibble(tribunal = sigla_por_numero(n) %||% NA_character_),
+                      movimentos = tibble::tibble(), comunicacoes = tibble::tibble(),
+                      fontes = character(0), erros = list(geral = conditionMessage(e))),
+                      class = "rjud_processo"))
+    detalhes[[i]] <- obj
+    ult <- if (!is.null(obj$movimentos) && nrow(obj$movimentos)) obj$movimentos[1, ] else NULL
+    linhas[[i]] <- tibble::tibble(
+      numero = obj$numero,
+      tribunal = if ("tribunal" %in% names(obj$dados)) obj$dados$tribunal[1] %||% NA_character_ else NA_character_,
+      classe = if ("classe" %in% names(obj$dados)) obj$dados$classe[1] %||% NA_character_ else NA_character_,
+      n_movimentos = if (!is.null(obj$movimentos)) nrow(obj$movimentos) else 0L,
+      n_comunicacoes = if (!is.null(obj$comunicacoes)) nrow(obj$comunicacoes) else 0L,
+      ultimo_mov_data = if (!is.null(ult)) substr(ult$data %||% "", 1, 10) else NA_character_,
+      ultimo_mov = if (!is.null(ult)) substr(ult$descricao %||% "", 1, 120) else NA_character_,
+      fontes = paste(obj$fontes %||% "-", collapse = ","),
+      erro = if (length(obj$erros)) paste(names(obj$erros), collapse = ",") else NA_character_
+    )
+    if (i < length(numeros) && pausa > 0) Sys.sleep(pausa)
+  }
+  res <- tibble::as_tibble(do.call(rbind, linhas))
+  attr(res, "detalhes") <- stats::setNames(detalhes, numeros)
+  res
+}
+
+#' Baixa as decisoes publicadas (texto e/ou PDF) de uma lista de processos
+#'
+#' Para cada processo, pega as comunicacoes do DJEN e grava, numa subpasta com os
+#' digitos do numero, o TEXTO (`.txt`, com cabecalho) e/ou o PDF (`.pdf`, pelo
+#' link). E' decisao/sentenca/despacho ja publicado - nao e' autos.
+#'
+#' @param numeros Vetor de numeros CNJ.
+#' @param pasta Pasta raiz onde gravar (criada se nao existir).
+#' @param pdf,texto Gravar o PDF e/ou o texto (padrao ambos).
+#' @param pausa Segundos entre processos.
+#' @param ... Repassado a `djen_comunicacoes()`.
+#' @return Tibble-resumo: numero, comunicacoes, txt gravados, pdf gravados, pasta.
+#' @examples
+#' \donttest{
+#' baixar_decisoes("0086189-07.2024.8.17.2001", pasta = file.path(tempdir(), "decisoes"))
+#' }
+#' @export
+baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1, ...) {
+  if (!dir.exists(pasta)) dir.create(pasta, recursive = TRUE)
+  numeros <- unique(numeros)
+  resumo <- vector("list", length(numeros))
+  for (i in seq_along(numeros)) {
+    n <- numeros[i]
+    com <- tryCatch(djen_comunicacoes(numero = n, ...), error = function(e) NULL)
+    sub <- file.path(pasta, .so_digitos(n))
+    ntxt <- 0L; npdf <- 0L
+    if (!is.null(com) && nrow(com)) {
+      if (!dir.exists(sub)) dir.create(sub, recursive = TRUE)
+      for (j in seq_len(nrow(com))) {
+        rotulo <- sprintf("%03d_%s_%s", j, substr(com$data[j] %||% "", 1, 10),
+                          .nome_arquivo_seguro(com$tipo[j] %||% "comunicacao"))
+        if (texto && nzchar(com$texto[j] %||% "")) {
+          cab <- c(paste("Processo:", com$numero[j]),
+                   paste("Data:", com$data[j]),
+                   paste("Tribunal:", com$tribunal[j]),
+                   paste("Tipo:", com$tipo[j]),
+                   paste("Documento:", com$documento[j]),
+                   paste("Classe:", com$classe[j]),
+                   paste("Orgao:", com$orgao[j]),
+                   paste("Advogados:", com$advogados[j]),
+                   "", "--------", "", com$texto[j])
+          con <- file(file.path(sub, paste0(rotulo, ".txt")), open = "w", encoding = "UTF-8")
+          writeLines(enc2utf8(cab), con); close(con)
+          ntxt <- ntxt + 1L
+        }
+        if (pdf && nzchar(com$hash[j] %||% "")) {
+          ok <- tryCatch({ djen_baixar_teor(com$hash[j], file.path(sub, paste0(rotulo, ".pdf"))); TRUE },
+                         error = function(e) FALSE)
+          if (ok) npdf <- npdf + 1L
+        }
+      }
+    }
+    resumo[[i]] <- tibble::tibble(
+      numero = .formatar_cnj(n),
+      comunicacoes = if (is.null(com)) 0L else nrow(com),
+      txt = ntxt, pdf = npdf,
+      pasta = if (ntxt + npdf > 0) sub else NA_character_
+    )
+    if (i < length(numeros) && pausa > 0) Sys.sleep(pausa)
+  }
+  tibble::as_tibble(do.call(rbind, resumo))
+}
+
+#' Monitora processos e devolve apenas as NOVIDADES desde a ultima checagem
+#'
+#' Guarda um "estado" em disco (quais movimentos/comunicacoes ja foram vistos) e,
+#' a cada execucao, retorna so o que apareceu de novo. E o acompanhamento de
+#' verdade: rode periodicamente (cron/agendador) e aja sobre o que voltar.
+#'
+#' @param numeros Vetor de numeros CNJ.
+#' @param arquivo Caminho do arquivo de estado (.rds).
+#' @param ... Repassado a `acompanhar()`.
+#' @return Tibble de novidades (numero, fonte, data, descricao). Vazio = nada novo.
+#' @examples
+#' \donttest{
+#' monitorar("0086189-07.2024.8.17.2001", arquivo = file.path(tempdir(), "estado.rds"))
+#' }
+#' @export
+monitorar <- function(numeros, arquivo = "rjud_estado.rds", ...) {
+  estado <- if (file.exists(arquivo)) readRDS(arquivo) else list()
+  numeros <- unique(numeros)
+  novidades <- list()
+  for (n in numeros) {
+    nkey <- .so_digitos(n)
+    obj <- tryCatch(acompanhar(n, ...), error = function(e) NULL)
+    if (is.null(obj) || is.null(obj$movimentos) || !nrow(obj$movimentos)) next
+    chaves <- paste(obj$movimentos$fonte, obj$movimentos$data, obj$movimentos$descricao)
+    vistos <- estado[[nkey]] %||% character(0)
+    novos <- !(chaves %in% vistos)
+    if (any(novos)) {
+      nv <- obj$movimentos[novos, ]
+      nv$numero <- obj$numero
+      novidades[[nkey]] <- nv
+    }
+    estado[[nkey]] <- union(vistos, chaves)
+  }
+  saveRDS(estado, arquivo)
+  if (!length(novidades)) {
+    message("Nenhuma novidade.")
+    return(tibble::tibble())
+  }
+  out <- tibble::as_tibble(do.call(rbind, novidades))
+  out[, c("numero", "fonte", "data", "descricao")]
+}
