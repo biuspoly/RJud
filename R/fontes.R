@@ -57,7 +57,7 @@ datajud_apikey <- function() {
 #'   e `$movimentos` (tibble: data, codigo, descricao, grau).
 #' @examples
 #' \donttest{
-#' datajud_processo("0086189-07.2024.8.17.2001")
+#' datajud_processo("1234567-89.2024.8.17.0001")
 #' }
 #' @export
 datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) {
@@ -226,7 +226,7 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf = NULL,
 #' @return O caminho gravado (invisivel).
 #' @examples
 #' \dontrun{
-#' com <- djen_comunicacoes(numero = "0086189-07.2024.8.17.2001")
+#' com <- djen_comunicacoes(numero = "1234567-89.2024.8.17.0001")
 #' djen_baixar_teor(com$hash[1], file.path(tempdir(), "certidao.pdf"))
 #' }
 #' @export

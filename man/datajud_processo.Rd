@@ -28,6 +28,6 @@ movimentos de todos (cada um com sua coluna \code{grau}), deduplicados.
 }
 \examples{
 \donttest{
-datajud_processo("0086189-07.2024.8.17.2001")
+datajud_processo("1234567-89.2024.8.17.0001")
 }
 }

@@ -79,7 +79,7 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf = NULL,
 #' @return Tibble-resumo; `attr(x, "detalhes")` tem a lista de objetos.
 #' @examples
 #' \donttest{
-#' acompanhar_lote(c("0086189-07.2024.8.17.2001"))
+#' acompanhar_lote(c("1234567-89.2024.8.17.0001"))
 #' }
 #' @export
 acompanhar_lote <- function(numeros, pausa = 1, ...) {
@@ -128,7 +128,7 @@ acompanhar_lote <- function(numeros, pausa = 1, ...) {
 #' @return Tibble-resumo: numero, comunicacoes, txt gravados, pdf gravados, pasta.
 #' @examples
 #' \donttest{
-#' baixar_decisoes("0086189-07.2024.8.17.2001", pasta = file.path(tempdir(), "decisoes"))
+#' baixar_decisoes("1234567-89.2024.8.17.0001", pasta = file.path(tempdir(), "decisoes"))
 #' }
 #' @export
 baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1, ...) {
@@ -189,7 +189,7 @@ baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1,
 #' @return Tibble de novidades (numero, fonte, data, descricao). Vazio = nada novo.
 #' @examples
 #' \donttest{
-#' monitorar("0086189-07.2024.8.17.2001", arquivo = file.path(tempdir(), "estado.rds"))
+#' monitorar("1234567-89.2024.8.17.0001", arquivo = file.path(tempdir(), "estado.rds"))
 #' }
 #' @export
 monitorar <- function(numeros, arquivo = "rjud_estado.rds", ...) {

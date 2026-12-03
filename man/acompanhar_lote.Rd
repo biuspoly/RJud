@@ -22,6 +22,6 @@ por processo). Os objetos completos ficam no atributo "detalhes".
 }
 \examples{
 \donttest{
-acompanhar_lote(c("0086189-07.2024.8.17.2001"))
+acompanhar_lote(c("1234567-89.2024.8.17.0001"))
 }
 }

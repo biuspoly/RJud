@@ -37,7 +37,7 @@
 #' @param numero Numero no padrao NNNNNNN-DD.AAAA.J.TR.OOOO (formatado ou nao).
 #' @return A sigla (ex. "TJPE", "TRF5", "TRT6") ou NULL se nao reconhecer.
 #' @examples
-#' sigla_por_numero("0086189-07.2024.8.17.2001")
+#' sigla_por_numero("1234567-89.2024.8.17.0001")
 #' @export
 sigla_por_numero <- function(numero) {
   d <- .so_digitos(numero)

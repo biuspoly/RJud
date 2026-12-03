@@ -13,7 +13,7 @@
 #'   unificada), `$comunicacoes` (texto + link), `$fontes` e `$erros`.
 #' @examples
 #' \donttest{
-#' p <- acompanhar("0086189-07.2024.8.17.2001")
+#' p <- acompanhar("1234567-89.2024.8.17.0001")
 #' p
 #' }
 #' @export
@@ -87,7 +87,7 @@ merge_dados <- function(a, b) {
 #' @return Uma tibble com fonte, data e descricao (mais recente primeiro).
 #' @examples
 #' \donttest{
-#' movimentacoes("0086189-07.2024.8.17.2001")
+#' movimentacoes("1234567-89.2024.8.17.0001")
 #' }
 #' @export
 movimentacoes <- function(numero, ...) {

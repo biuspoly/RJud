@@ -16,5 +16,5 @@ A sigla (ex. "TJPE", "TRF5", "TRT6") ou NULL se nao reconhecer.
 Infere a sigla do tribunal pelo numero unico CNJ
 }
 \examples{
-sigla_por_numero("0086189-07.2024.8.17.2001")
+sigla_por_numero("1234567-89.2024.8.17.0001")
 }

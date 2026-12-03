@@ -27,6 +27,6 @@ link). E' decisao/sentenca/despacho ja publicado - nao e' autos.
 }
 \examples{
 \donttest{
-baixar_decisoes("0086189-07.2024.8.17.2001", pasta = file.path(tempdir(), "decisoes"))
+baixar_decisoes("1234567-89.2024.8.17.0001", pasta = file.path(tempdir(), "decisoes"))
 }
 }

@@ -24,7 +24,7 @@ DJEN (comunicacoes, com o texto da decisao e o link do PDF).
 }
 \examples{
 \donttest{
-p <- acompanhar("0086189-07.2024.8.17.2001")
+p <- acompanhar("1234567-89.2024.8.17.0001")
 p
 }
 }
