@@ -9,14 +9,15 @@
 #' nao por CNPJ; use a razao social; pode repetir com grafias diferentes.)
 #'
 #' O DJEN so' devolve processo que teve COMUNICACAO no periodo. Para achar
-#' processo antigo, passe `desde` (data mais velha): a funcao varre o intervalo
-#' de `ate` ate' `desde` em JANELAS de `janela_dias`, somando o que achar. Sem
-#' `desde`, faz uma unica consulta (so' o que o DJEN devolve por padrao).
+#' processo antigo, passe `data_inicio` (data mais velha): a funcao varre o
+#' intervalo de `data_fim` ate' `data_inicio` em JANELAS de `janela_dias`,
+#' somando o que achar. Sem `data_inicio`, faz uma unica consulta (so' o que o
+#' DJEN devolve por padrao).
 #'
 #' @param nome Razao social da parte.
 #' @param oab,uf Alternativa/complemento por advogado.
-#' @param desde Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.
-#' @param ate Data mais nova (padrao hoje).
+#' @param data_inicio Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.
+#' @param data_fim Data mais nova (padrao hoje).
 #' @param janela_dias Tamanho de cada janela de varredura (padrao 30).
 #' @param pausa Segundos entre janelas (educado com o servidor).
 #' @param ... Repassado a `djen_comunicacoes()` (ex. tribunal).
@@ -28,25 +29,25 @@
 #' }
 #' @export
 buscar_por_parte <- function(nome = NULL, oab = NULL, uf = NULL,
-                             desde = NULL, ate = Sys.Date(), janela_dias = 30,
+                             data_inicio = NULL, data_fim = Sys.Date(), janela_dias = 30,
                              pausa = 0.5, ...) {
   if (is.null(nome) && is.null(oab)) stop("Informe nome (razao social) e/ou oab.")
 
   coletar <- list()
-  if (is.null(desde)) {
+  if (is.null(data_inicio)) {
     coletar[[1]] <- djen_comunicacoes(nome = nome, oab = oab, uf = uf, ...)
   } else {
-    ate <- as.Date(ate); desde <- as.Date(desde)
-    fim <- ate
-    while (fim >= desde) {
-      ini <- max(desde, fim - (janela_dias - 1))
+    data_fim <- as.Date(data_fim); data_inicio <- as.Date(data_inicio)
+    fim <- data_fim
+    while (fim >= data_inicio) {
+      ini <- max(data_inicio, fim - (janela_dias - 1))
       com <- tryCatch(djen_comunicacoes(nome = nome, oab = oab, uf = uf,
                                         data_inicio = as.character(ini),
                                         data_fim = as.character(fim), ...),
                       error = function(e) NULL)
       if (!is.null(com) && nrow(com)) coletar[[length(coletar) + 1]] <- com
       fim <- ini - 1
-      if (fim >= desde && pausa > 0) Sys.sleep(pausa)
+      if (fim >= data_inicio && pausa > 0) Sys.sleep(pausa)
     }
   }
 

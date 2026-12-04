@@ -76,7 +76,7 @@ procs$numero
 
 # 1b) Varrer o passado: janelas de 30 dias, de hoje ate' 2 anos atras
 procs <- buscar_por_parte(nome = "RAZAO SOCIAL LTDA",
-                          desde = Sys.Date() - 730, janela_dias = 30)
+                          data_inicio = Sys.Date() - 730, janela_dias = 30)
 procs           # numero, tribunal, comunicacoes (quantas), ultima_data
 
 # 2) Acompanhar todos de uma vez -> uma tabela-resumo (1 linha por processo)
@@ -94,9 +94,9 @@ novidades <- monitorar(procs$numero, arquivo = "estado.rds")
 ```
 
 > Limite da descoberta: o DJEN so acha processo que teve **comunicacao no
-> periodo**. Sem `desde`, `buscar_por_parte()` faz uma consulta unica (so o
-> recente). Com `desde`, varre de `ate` ate' `desde` em janelas de `janela_dias`,
-> somando o que achar — e' assim que processo antigo aparece.
+> periodo**. Sem `data_inicio`, `buscar_por_parte()` faz uma consulta unica (so o
+> recente). Com `data_inicio`, varre de `data_fim` ate' `data_inicio` em janelas
+> de `janela_dias`, somando o que achar — e' assim que processo antigo aparece.
 
 ## Chave e endpoints (se mudarem)
 

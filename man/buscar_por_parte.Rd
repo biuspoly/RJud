@@ -8,8 +8,8 @@ buscar_por_parte(
   nome = NULL,
   oab = NULL,
   uf = NULL,
-  desde = NULL,
-  ate = Sys.Date(),
+  data_inicio = NULL,
+  data_fim = Sys.Date(),
   janela_dias = 30,
   pausa = 0.5,
   ...
@@ -20,9 +20,9 @@ buscar_por_parte(
 
 \item{oab, uf}{Alternativa/complemento por advogado.}
 
-\item{desde}{Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.}
+\item{data_inicio}{Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.}
 
-\item{ate}{Data mais nova (padrao hoje).}
+\item{data_fim}{Data mais nova (padrao hoje).}
 
 \item{janela_dias}{Tamanho de cada janela de varredura (padrao 30).}
 
@@ -41,9 +41,10 @@ nao por CNPJ; use a razao social; pode repetir com grafias diferentes.)
 }
 \details{
 O DJEN so' devolve processo que teve COMUNICACAO no periodo. Para achar
-processo antigo, passe \code{desde} (data mais velha): a funcao varre o intervalo
-de \code{ate} ate' \code{desde} em JANELAS de \code{janela_dias}, somando o que achar. Sem
-\code{desde}, faz uma unica consulta (so' o que o DJEN devolve por padrao).
+processo antigo, passe \code{data_inicio} (data mais velha): a funcao varre o
+intervalo de \code{data_fim} ate' \code{data_inicio} em JANELAS de \code{janela_dias},
+somando o que achar. Sem \code{data_inicio}, faz uma unica consulta (so' o que o
+DJEN devolve por padrao).
 }
 \examples{
 \donttest{
