@@ -2,33 +2,41 @@
 % Please edit documentation in R/lote.R
 \name{buscar_por_partes}
 \alias{buscar_por_partes}
-\title{Afunila: processos em que TODAS as partes aparecem}
+\title{Busca por varias partes de uma vez (afunila ou junta)}
 \usage{
-buscar_por_partes(nomes, tribunal = NULL, ...)
+buscar_por_partes(nomes, tribunal = NULL, todas = TRUE, ...)
 }
 \arguments{
 \item{nomes}{Vetor de razoes sociais/partes (pelo menos duas).}
 
 \item{tribunal}{Restringe ao tribunal (ex. \code{"TJPE"}); repassado a \code{buscar_por_parte()}.}
 
+\item{todas}{Se \code{TRUE} (padrao), so' processos onde TODAS as partes aparecem
+(afunila/intersecao); se \code{FALSE}, junta os de qualquer uma (uniao).}
+
 \item{...}{Repassado a \code{buscar_por_parte()} (\code{data_inicio}, \code{janela_dias}, \code{oab}, \code{uf_oab}...).}
 }
 \value{
-Tibble no mesmo formato de \code{buscar_por_parte()}, so' com os numeros
-comuns a todas as partes (\code{comunicacoes} soma as das partes).
+Tibble no mesmo formato de \code{buscar_por_parte()} (\code{comunicacoes} soma as
+das partes).
 }
 \description{
-Roda \code{buscar_por_parte()} para cada nome e cruza os numeros (intersecao): so'
-devolve o processo em que TODAS as partes informadas apareceram no periodo.
-Serve para desambiguar homonimo (ex.: a empresa + um socio).
+Roda \code{buscar_por_parte()} para cada nome e combina os numeros. Com
+\code{todas = TRUE} (padrao) AFUNILA: so' devolve o processo em que TODAS as partes
+apareceram (intersecao) -- serve para desambiguar homonimo (ex.: a empresa + um
+socio). Com \code{todas = FALSE} JUNTA: devolve o processo de QUALQUER uma das partes
+(uniao) -- serve para cobrir grafias/abreviacoes diferentes da mesma parte.
 }
 \details{
-O DJEN busca uma parte por vez; aqui o cruzamento depende de as partes terem
-tido comunicacao na MESMA janela varrida -- para alcancar processo antigo,
-passe \code{data_inicio} (repassado a \code{buscar_por_parte()}).
+O DJEN busca uma parte por vez; com \code{todas = TRUE} o cruzamento depende de as
+partes terem tido comunicacao na MESMA janela varrida -- para alcancar processo
+antigo, passe \code{data_inicio} (repassado a \code{buscar_por_parte()}).
 }
 \examples{
 \donttest{
+# afunila: so' onde as duas aparecem
 buscar_por_partes(c("FOCO ALUGUEL DE CARROS", "NOME DO SOCIO"), tribunal = "TJPE")
+# junta: grafias diferentes da mesma parte
+buscar_por_partes(c("FOCO ALUGUEL", "FOCO ALUGUEL DE CARROS"), todas = FALSE)
 }
 }

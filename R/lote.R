@@ -75,31 +75,39 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = 
   )
 }
 
-#' Afunila: processos em que TODAS as partes aparecem
+#' Busca por varias partes de uma vez (afunila ou junta)
 #'
-#' Roda `buscar_por_parte()` para cada nome e cruza os numeros (intersecao): so'
-#' devolve o processo em que TODAS as partes informadas apareceram no periodo.
-#' Serve para desambiguar homonimo (ex.: a empresa + um socio).
+#' Roda `buscar_por_parte()` para cada nome e combina os numeros. Com
+#' `todas = TRUE` (padrao) AFUNILA: so' devolve o processo em que TODAS as partes
+#' apareceram (intersecao) -- serve para desambiguar homonimo (ex.: a empresa + um
+#' socio). Com `todas = FALSE` JUNTA: devolve o processo de QUALQUER uma das partes
+#' (uniao) -- serve para cobrir grafias/abreviacoes diferentes da mesma parte.
 #'
-#' O DJEN busca uma parte por vez; aqui o cruzamento depende de as partes terem
-#' tido comunicacao na MESMA janela varrida -- para alcancar processo antigo,
-#' passe `data_inicio` (repassado a `buscar_por_parte()`).
+#' O DJEN busca uma parte por vez; com `todas = TRUE` o cruzamento depende de as
+#' partes terem tido comunicacao na MESMA janela varrida -- para alcancar processo
+#' antigo, passe `data_inicio` (repassado a `buscar_por_parte()`).
 #'
 #' @param nomes Vetor de razoes sociais/partes (pelo menos duas).
 #' @param tribunal Restringe ao tribunal (ex. `"TJPE"`); repassado a `buscar_por_parte()`.
+#' @param todas Se `TRUE` (padrao), so' processos onde TODAS as partes aparecem
+#'   (afunila/intersecao); se `FALSE`, junta os de qualquer uma (uniao).
 #' @param ... Repassado a `buscar_por_parte()` (`data_inicio`, `janela_dias`, `oab`, `uf_oab`...).
-#' @return Tibble no mesmo formato de `buscar_por_parte()`, so' com os numeros
-#'   comuns a todas as partes (`comunicacoes` soma as das partes).
+#' @return Tibble no mesmo formato de `buscar_por_parte()` (`comunicacoes` soma as
+#'   das partes).
 #' @examples
 #' \donttest{
+#' # afunila: so' onde as duas aparecem
 #' buscar_por_partes(c("FOCO ALUGUEL DE CARROS", "NOME DO SOCIO"), tribunal = "TJPE")
+#' # junta: grafias diferentes da mesma parte
+#' buscar_por_partes(c("FOCO ALUGUEL", "FOCO ALUGUEL DE CARROS"), todas = FALSE)
 #' }
 #' @export
-buscar_por_partes <- function(nomes, tribunal = NULL, ...) {
+buscar_por_partes <- function(nomes, tribunal = NULL, todas = TRUE, ...) {
   nomes <- unique(nomes[!is.na(nomes) & nzchar(nomes)])
-  if (length(nomes) < 2) stop("Informe pelo menos duas partes para afunilar.")
+  if (length(nomes) < 2) stop("Informe pelo menos duas partes.")
   achados <- lapply(nomes, function(nm) buscar_por_parte(nome = nm, tribunal = tribunal, ...))
-  comuns <- Reduce(intersect, lapply(achados, function(x) x$numero))
+  numeros <- lapply(achados, function(x) x$numero)
+  comuns <- if (todas) Reduce(intersect, numeros) else Reduce(union, numeros)
   vazio <- tibble::tibble(numero = character(0), tribunal = character(0),
                           comunicacoes = integer(0), ultima_data = character(0))
   if (!length(comuns)) return(vazio)

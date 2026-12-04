@@ -83,10 +83,12 @@ procs <- buscar_por_parte(nome = "RAZAO SOCIAL LTDA",
                           data_inicio = Sys.Date() - 730, janela_dias = 30)
 procs           # numero, tribunal, comunicacoes (quantas), ultima_data
 
-# 1c) Afunilar por VARIAS partes: so' os processos onde TODAS aparecem
-#     (desambigua homonimo, ex.: a empresa + um socio). Aceita os mesmos
-#     ... de buscar_por_parte (tribunal, data_inicio, janela_dias...).
+# 1c) Varias partes de uma vez. Aceita os mesmos ... de buscar_por_parte
+#     (tribunal, data_inicio, janela_dias...).
+#  - todas = TRUE (padrao): AFUNILA, so' onde TODAS aparecem (empresa + socio)
 procs <- buscar_por_partes(c("RAZAO SOCIAL LTDA", "NOME DO SOCIO"), tribunal = "TJPE")
+#  - todas = FALSE: JUNTA, qualquer uma das partes (grafias diferentes da mesma)
+procs <- buscar_por_partes(c("RAZAO SOCIAL", "RAZAO SOCIAL LTDA"), todas = FALSE)
 
 # 2) Acompanhar todos de uma vez -> uma tabela-resumo (1 linha por processo)
 tab <- acompanhar_lote(procs$numero)
@@ -134,5 +136,6 @@ Para `datajud`/`djen` nao ha credenciamento nem certificado.
 - `R/tribunais.R` — registro de numeracao CNJ (sigla por numero, alias DataJud).
 - `R/fontes.R` — as duas fontes (DataJud, DJEN) e o download do PDF do teor.
 - `R/acompanhar.R` — consolidacao das fontes e o metodo de impressao.
-- `R/lote.R` — buscar por parte (com varredura do passado), afunilar por varias
-  partes, acompanhar em lote, baixar as decisoes (texto + PDF) e monitorar novidades.
+- `R/lote.R` — buscar por parte (com varredura do passado), buscar por varias
+  partes (afunilar ou juntar), acompanhar em lote, baixar as decisoes (texto +
+  PDF) e monitorar novidades.

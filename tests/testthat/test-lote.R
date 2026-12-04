@@ -21,7 +21,7 @@ test_that("acompanhar_lote: detalhado=TRUE devolve os objetos; FALSE, o resumo",
   expect_s3_class(attr(tab, "detalhes")[[1]], "rjud_processo")
 })
 
-test_that("buscar_por_partes afunila: so' os numeros comuns a todas as partes", {
+test_that("buscar_por_partes: todas=TRUE afunila (intersecao); FALSE junta (uniao)", {
   fake <- function(nome, ...) {
     nums <- if (nome == "A") c("1", "2", "3") else c("2", "3", "4")
     tibble::tibble(numero = nums, tribunal = "TJPE",
@@ -29,10 +29,13 @@ test_that("buscar_por_partes afunila: so' os numeros comuns a todas as partes", 
   }
   testthat::local_mocked_bindings(buscar_por_parte = fake)
 
-  res <- buscar_por_partes(c("A", "B"))
-  expect_s3_class(res, "tbl_df")
-  expect_setequal(res$numero, c("2", "3"))        # so' os comuns (nao "1" nem "4")
-  expect_equal(res$comunicacoes[res$numero == "2"], 2L)  # soma das duas partes
+  afunila <- buscar_por_partes(c("A", "B"))                 # padrao: todas = TRUE
+  expect_s3_class(afunila, "tbl_df")
+  expect_setequal(afunila$numero, c("2", "3"))              # so' os comuns
+  expect_equal(afunila$comunicacoes[afunila$numero == "2"], 2L)  # soma das duas partes
+
+  junta <- buscar_por_partes(c("A", "B"), todas = FALSE)    # uniao
+  expect_setequal(junta$numero, c("1", "2", "3", "4"))      # qualquer uma
 
   expect_error(buscar_por_partes("A"), "pelo menos duas")
 })
