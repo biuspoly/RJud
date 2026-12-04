@@ -84,6 +84,10 @@ tab <- acompanhar_lote(procs$numero)
 tab                               # tribunal, classe, nº de movimentos, ultimo...
 attr(tab, "detalhes")[[1]]        # objeto completo do 1º processo
 
+# 2b) Quer os objetos completos direto (como rodar acompanhar() em cada um)?
+objs <- acompanhar_lote(procs$numero, detalhado = TRUE)   # lista nomeada por numero
+objs[[1]]$movimentos              # movimentos e comunicacoes de cada processo
+
 # 3) Baixar as decisoes publicadas (texto + PDF) numa pasta por processo
 baixar_decisoes(procs$numero, pasta = "decisoes")
 # decisoes/<digitos>/001_2026-11-10_Intimacao.txt  (+ .pdf)
