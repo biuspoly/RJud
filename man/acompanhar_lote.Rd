@@ -4,24 +4,33 @@
 \alias{acompanhar_lote}
 \title{Acompanha uma lista de processos de uma vez}
 \usage{
-acompanhar_lote(numeros, pausa = 1, ...)
+acompanhar_lote(numeros, pausa = 1, detalhado = FALSE, ...)
 }
 \arguments{
 \item{numeros}{Vetor de numeros CNJ.}
 
 \item{pausa}{Segundos entre processos.}
 
+\item{detalhado}{Se \code{TRUE}, devolve a lista de objetos completos em vez do
+resumo (padrao \code{FALSE}).}
+
 \item{...}{Repassado a \code{acompanhar()}.}
 }
 \value{
-Tibble-resumo; \code{attr(x, "detalhes")} tem a lista de objetos.
+Com \code{detalhado = FALSE} (padrao): uma tibble-resumo (os objetos
+completos tambem ficam em \code{attr(x, "detalhes")}). Com \code{detalhado = TRUE}:
+uma lista nomeada (por numero) de objetos \code{rjud_processo}.
 }
 \description{
-Roda \code{acompanhar()} para cada numero e devolve UMA tabela-resumo (uma linha
-por processo). Os objetos completos ficam no atributo "detalhes".
+Roda \code{acompanhar()} para cada numero. Por padrao devolve UMA tabela-resumo
+(uma linha por processo). Com \code{detalhado = TRUE}, devolve a lista dos objetos
+completos (um \code{rjud_processo} por numero, com \code{$movimentos} e \code{$comunicacoes}),
+como se voce tivesse rodado \code{acompanhar()} em cada um.
 }
 \examples{
 \donttest{
-acompanhar_lote(c("1234567-89.2024.8.17.0001"))
+tab  <- acompanhar_lote(c("1234567-89.2024.8.17.0001"))                     # resumo
+objs <- acompanhar_lote(c("1234567-89.2024.8.17.0001"), detalhado = TRUE)   # objetos
+objs[[1]]$movimentos
 }
 }

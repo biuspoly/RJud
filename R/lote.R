@@ -71,33 +71,46 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf = NULL,
 
 #' Acompanha uma lista de processos de uma vez
 #'
-#' Roda `acompanhar()` para cada numero e devolve UMA tabela-resumo (uma linha
-#' por processo). Os objetos completos ficam no atributo "detalhes".
+#' Roda `acompanhar()` para cada numero. Por padrao devolve UMA tabela-resumo
+#' (uma linha por processo). Com `detalhado = TRUE`, devolve a lista dos objetos
+#' completos (um `rjud_processo` por numero, com `$movimentos` e `$comunicacoes`),
+#' como se voce tivesse rodado `acompanhar()` em cada um.
 #'
 #' @param numeros Vetor de numeros CNJ.
 #' @param pausa Segundos entre processos.
+#' @param detalhado Se `TRUE`, devolve a lista de objetos completos em vez do
+#'   resumo (padrao `FALSE`).
 #' @param ... Repassado a `acompanhar()`.
-#' @return Tibble-resumo; `attr(x, "detalhes")` tem a lista de objetos.
+#' @return Com `detalhado = FALSE` (padrao): uma tibble-resumo (os objetos
+#'   completos tambem ficam em `attr(x, "detalhes")`). Com `detalhado = TRUE`:
+#'   uma lista nomeada (por numero) de objetos `rjud_processo`.
 #' @examples
 #' \donttest{
-#' acompanhar_lote(c("1234567-89.2024.8.17.0001"))
+#' tab  <- acompanhar_lote(c("1234567-89.2024.8.17.0001"))                     # resumo
+#' objs <- acompanhar_lote(c("1234567-89.2024.8.17.0001"), detalhado = TRUE)   # objetos
+#' objs[[1]]$movimentos
 #' }
 #' @export
-acompanhar_lote <- function(numeros, pausa = 1, ...) {
+acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, ...) {
   numeros <- unique(numeros)
   detalhes <- vector("list", length(numeros))
-  linhas <- vector("list", length(numeros))
   for (i in seq_along(numeros)) {
     n <- numeros[i]
-    obj <- tryCatch(acompanhar(n, ...),
+    detalhes[[i]] <- tryCatch(acompanhar(n, ...),
                     error = function(e) structure(list(numero = .formatar_cnj(n),
                       dados = tibble::tibble(tribunal = sigla_por_numero(n) %||% NA_character_),
                       movimentos = tibble::tibble(), comunicacoes = tibble::tibble(),
                       fontes = character(0), erros = list(geral = conditionMessage(e))),
                       class = "rjud_processo"))
-    detalhes[[i]] <- obj
+    if (i < length(numeros) && pausa > 0) Sys.sleep(pausa)
+  }
+  detalhes <- stats::setNames(detalhes, numeros)
+  if (detalhado) return(detalhes)
+
+  # resumo: uma linha por processo (o detalhe completo fica no atributo "detalhes")
+  linhas <- lapply(detalhes, function(obj) {
     ult <- if (!is.null(obj$movimentos) && nrow(obj$movimentos)) obj$movimentos[1, ] else NULL
-    linhas[[i]] <- tibble::tibble(
+    tibble::tibble(
       numero = obj$numero,
       tribunal = if ("tribunal" %in% names(obj$dados)) obj$dados$tribunal[1] %||% NA_character_ else NA_character_,
       classe = if ("classe" %in% names(obj$dados)) obj$dados$classe[1] %||% NA_character_ else NA_character_,
@@ -108,10 +121,9 @@ acompanhar_lote <- function(numeros, pausa = 1, ...) {
       fontes = paste(obj$fontes %||% "-", collapse = ","),
       erro = if (length(obj$erros)) paste(names(obj$erros), collapse = ",") else NA_character_
     )
-    if (i < length(numeros) && pausa > 0) Sys.sleep(pausa)
-  }
+  })
   res <- tibble::as_tibble(do.call(rbind, linhas))
-  attr(res, "detalhes") <- stats::setNames(detalhes, numeros)
+  attr(res, "detalhes") <- detalhes
   res
 }
 
