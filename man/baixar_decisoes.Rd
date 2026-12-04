@@ -4,7 +4,15 @@
 \alias{baixar_decisoes}
 \title{Baixa as decisoes publicadas (texto e/ou PDF) de uma lista de processos}
 \usage{
-baixar_decisoes(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1, ...)
+baixar_decisoes(
+  numeros,
+  pasta,
+  pdf = TRUE,
+  texto = TRUE,
+  pausa = 1,
+  progresso = TRUE,
+  ...
+)
 }
 \arguments{
 \item{numeros}{Vetor de numeros CNJ.}
@@ -14,6 +22,8 @@ baixar_decisoes(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1, ...)
 \item{pdf, texto}{Gravar o PDF e/ou o texto (padrao ambos).}
 
 \item{pausa}{Segundos entre processos.}
+
+\item{progresso}{Se \code{TRUE} (padrao), mostra cada processo e quanto gravou.}
 
 \item{...}{Repassado a \code{djen_comunicacoes()}.}
 }

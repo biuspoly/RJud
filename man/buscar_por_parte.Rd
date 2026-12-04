@@ -13,6 +13,7 @@ buscar_por_parte(
   data_fim = Sys.Date(),
   janela_dias = 30,
   pausa = 0.5,
+  progresso = TRUE,
   ...
 )
 }
@@ -34,6 +35,9 @@ E' o filtro de "estado/justica": sem ele, vem a parte de qualquer tribunal.}
 \item{janela_dias}{Tamanho de cada janela de varredura (padrao 30).}
 
 \item{pausa}{Segundos entre janelas (educado com o servidor).}
+
+\item{progresso}{Se \code{TRUE} (padrao), mostra o andamento da varredura (uma
+mensagem por janela). So' aparece quando ha' varredura (\code{data_inicio}).}
 
 \item{...}{Repassado a \code{djen_comunicacoes()} (ex. itens, max_paginas).}
 }

@@ -24,6 +24,8 @@
 #' @param data_fim Data mais nova (padrao hoje).
 #' @param janela_dias Tamanho de cada janela de varredura (padrao 30).
 #' @param pausa Segundos entre janelas (educado com o servidor).
+#' @param progresso Se `TRUE` (padrao), mostra o andamento da varredura (uma
+#'   mensagem por janela). So' aparece quando ha' varredura (`data_inicio`).
 #' @param ... Repassado a `djen_comunicacoes()` (ex. itens, max_paginas).
 #' @return Tibble com `numero`, `tribunal`, `comunicacoes` (quantas apareceram) e
 #'   `ultima_data`, um processo por linha.
@@ -34,7 +36,7 @@
 #' @export
 buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = NULL,
                              data_inicio = NULL, data_fim = Sys.Date(), janela_dias = 30,
-                             pausa = 0.5, ...) {
+                             pausa = 0.5, progresso = TRUE, ...) {
   if (is.null(nome) && is.null(oab)) stop("Informe nome (razao social) e/ou oab.")
 
   coletar <- list()
@@ -43,14 +45,20 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = 
                                       tribunal = tribunal, ...)
   } else {
     data_fim <- as.Date(data_fim); data_inicio <- as.Date(data_inicio)
-    fim <- data_fim
+    total <- as.integer(ceiling((as.numeric(data_fim - data_inicio) + 1) / janela_dias))
+    alvo <- nome %||% oab
+    fim <- data_fim; idx <- 0L
     while (fim >= data_inicio) {
       ini <- max(data_inicio, fim - (janela_dias - 1))
+      idx <- idx + 1L
       com <- tryCatch(djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab,
                                         tribunal = tribunal,
                                         data_inicio = as.character(ini),
                                         data_fim = as.character(fim), ...),
                       error = function(e) NULL)
+      k <- if (!is.null(com)) nrow(com) else 0L
+      .passo(progresso, idx, total,
+             sprintf('"%s" %s..%s: %d comunicacoes', substr(alvo, 1, 40), ini, fim, k))
       if (!is.null(com) && nrow(com)) coletar[[length(coletar) + 1]] <- com
       fim <- ini - 1
       if (fim >= data_inicio && pausa > 0) Sys.sleep(pausa)
@@ -91,6 +99,8 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = 
 #' @param tribunal Restringe ao tribunal (ex. `"TJPE"`); repassado a `buscar_por_parte()`.
 #' @param todas Se `TRUE` (padrao), so' processos onde TODAS as partes aparecem
 #'   (afunila/intersecao); se `FALSE`, junta os de qualquer uma (uniao).
+#' @param progresso Se `TRUE` (padrao), mostra o andamento (parte atual + a
+#'   varredura de cada uma).
 #' @param ... Repassado a `buscar_por_parte()` (`data_inicio`, `janela_dias`, `oab`, `uf_oab`...).
 #' @return Tibble no mesmo formato de `buscar_por_parte()` (`comunicacoes` soma as
 #'   das partes).
@@ -102,10 +112,15 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = 
 #' buscar_por_partes(c("FOCO ALUGUEL", "FOCO ALUGUEL DE CARROS"), todas = FALSE)
 #' }
 #' @export
-buscar_por_partes <- function(nomes, tribunal = NULL, todas = TRUE, ...) {
+buscar_por_partes <- function(nomes, tribunal = NULL, todas = TRUE, progresso = TRUE, ...) {
   nomes <- unique(nomes[!is.na(nomes) & nzchar(nomes)])
   if (length(nomes) < 2) stop("Informe pelo menos duas partes.")
-  achados <- lapply(nomes, function(nm) buscar_por_parte(nome = nm, tribunal = tribunal, ...))
+  achados <- vector("list", length(nomes))
+  for (i in seq_along(nomes)) {
+    .passo(progresso, i, length(nomes), sprintf('parte "%s"', substr(nomes[i], 1, 40)))
+    achados[[i]] <- buscar_por_parte(nome = nomes[i], tribunal = tribunal,
+                                     progresso = progresso, ...)
+  }
   numeros <- lapply(achados, function(x) x$numero)
   comuns <- if (todas) Reduce(intersect, numeros) else Reduce(union, numeros)
   vazio <- tibble::tibble(numero = character(0), tribunal = character(0),
@@ -133,6 +148,7 @@ buscar_por_partes <- function(nomes, tribunal = NULL, todas = TRUE, ...) {
 #' @param pausa Segundos entre processos.
 #' @param detalhado Se `TRUE`, devolve a lista de objetos completos em vez do
 #'   resumo (padrao `FALSE`).
+#' @param progresso Se `TRUE` (padrao), mostra qual processo esta' sendo consultado.
 #' @param ... Repassado a `acompanhar()`.
 #' @return Com `detalhado = FALSE` (padrao): uma tibble-resumo (os objetos
 #'   completos tambem ficam em `attr(x, "detalhes")`). Com `detalhado = TRUE`:
@@ -144,11 +160,12 @@ buscar_por_partes <- function(nomes, tribunal = NULL, todas = TRUE, ...) {
 #' objs[[1]]$movimentos
 #' }
 #' @export
-acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, ...) {
+acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, progresso = TRUE, ...) {
   numeros <- unique(numeros)
   detalhes <- vector("list", length(numeros))
   for (i in seq_along(numeros)) {
     n <- numeros[i]
+    .passo(progresso, i, length(numeros), sprintf("processo %s", .formatar_cnj(n)))
     detalhes[[i]] <- tryCatch(acompanhar(n, ...),
                     error = function(e) structure(list(numero = .formatar_cnj(n),
                       dados = tibble::tibble(tribunal = sigla_por_numero(n) %||% NA_character_),
@@ -190,6 +207,7 @@ acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, ...) {
 #' @param pasta Pasta raiz onde gravar (criada se nao existir).
 #' @param pdf,texto Gravar o PDF e/ou o texto (padrao ambos).
 #' @param pausa Segundos entre processos.
+#' @param progresso Se `TRUE` (padrao), mostra cada processo e quanto gravou.
 #' @param ... Repassado a `djen_comunicacoes()`.
 #' @return Tibble-resumo: numero, comunicacoes, txt gravados, pdf gravados, pasta.
 #' @examples
@@ -197,7 +215,8 @@ acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, ...) {
 #' baixar_decisoes("1234567-89.2024.8.17.0001", pasta = file.path(tempdir(), "decisoes"))
 #' }
 #' @export
-baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1, ...) {
+baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1,
+                            progresso = TRUE, ...) {
   if (!dir.exists(pasta)) dir.create(pasta, recursive = TRUE)
   numeros <- unique(numeros)
   resumo <- vector("list", length(numeros))
@@ -232,6 +251,8 @@ baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1,
         }
       }
     }
+    .passo(progresso, i, length(numeros),
+           sprintf("processo %s: %d txt, %d pdf", .formatar_cnj(n), ntxt, npdf))
     resumo[[i]] <- tibble::tibble(
       numero = .formatar_cnj(n),
       comunicacoes = if (is.null(com)) 0L else nrow(com),
@@ -251,6 +272,7 @@ baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1,
 #'
 #' @param numeros Vetor de numeros CNJ.
 #' @param arquivo Caminho do arquivo de estado (.rds).
+#' @param progresso Se `TRUE` (padrao), mostra cada processo e quantas novidades achou.
 #' @param ... Repassado a `acompanhar()`.
 #' @return Tibble de novidades (numero, fonte, data, descricao). Vazio = nada novo.
 #' @examples
@@ -258,14 +280,18 @@ baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1,
 #' monitorar("1234567-89.2024.8.17.0001", arquivo = file.path(tempdir(), "estado.rds"))
 #' }
 #' @export
-monitorar <- function(numeros, arquivo = "rjud_estado.rds", ...) {
+monitorar <- function(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ...) {
   estado <- if (file.exists(arquivo)) readRDS(arquivo) else list()
   numeros <- unique(numeros)
   novidades <- list()
-  for (n in numeros) {
+  for (i in seq_along(numeros)) {
+    n <- numeros[i]
     nkey <- .so_digitos(n)
     obj <- tryCatch(acompanhar(n, ...), error = function(e) NULL)
-    if (is.null(obj) || is.null(obj$movimentos) || !nrow(obj$movimentos)) next
+    if (is.null(obj) || is.null(obj$movimentos) || !nrow(obj$movimentos)) {
+      .passo(progresso, i, length(numeros), sprintf("processo %s: 0 novidades", .formatar_cnj(n)))
+      next
+    }
     chaves <- paste(obj$movimentos$fonte, obj$movimentos$data, obj$movimentos$descricao)
     vistos <- estado[[nkey]] %||% character(0)
     novos <- !(chaves %in% vistos)
@@ -274,6 +300,8 @@ monitorar <- function(numeros, arquivo = "rjud_estado.rds", ...) {
       nv$numero <- obj$numero
       novidades[[nkey]] <- nv
     }
+    .passo(progresso, i, length(numeros),
+           sprintf("processo %s: %d novidades", .formatar_cnj(n), sum(novos)))
     estado[[nkey]] <- union(vistos, chaves)
   }
   saveRDS(estado, arquivo)

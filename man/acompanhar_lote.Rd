@@ -4,7 +4,7 @@
 \alias{acompanhar_lote}
 \title{Acompanha uma lista de processos de uma vez}
 \usage{
-acompanhar_lote(numeros, pausa = 1, detalhado = FALSE, ...)
+acompanhar_lote(numeros, pausa = 1, detalhado = FALSE, progresso = TRUE, ...)
 }
 \arguments{
 \item{numeros}{Vetor de numeros CNJ.}
@@ -13,6 +13,8 @@ acompanhar_lote(numeros, pausa = 1, detalhado = FALSE, ...)
 
 \item{detalhado}{Se \code{TRUE}, devolve a lista de objetos completos em vez do
 resumo (padrao \code{FALSE}).}
+
+\item{progresso}{Se \code{TRUE} (padrao), mostra qual processo esta' sendo consultado.}
 
 \item{...}{Repassado a \code{acompanhar()}.}
 }

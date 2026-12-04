@@ -138,6 +138,8 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
 #' @param data_inicio,data_fim "YYYY-MM-DD" (opcional).
 #' @param itens,max_paginas Paginacao.
 #' @param tentativas Quantas vezes insistir em 429/5xx (padrao 4).
+#' @param progresso Se `TRUE`, mostra uma mensagem por pagina (padrao `FALSE` --
+#'   util para nome generico que pagina muito; fica quieto dentro da varredura).
 #' @return Uma tibble de comunicacoes.
 #' @examples
 #' \donttest{
@@ -146,7 +148,8 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
 #' @export
 djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = NULL,
                               tribunal = NULL, data_inicio = NULL, data_fim = NULL,
-                              itens = 50, max_paginas = 50, tentativas = 4) {
+                              itens = 50, max_paginas = 50, tentativas = 4,
+                              progresso = FALSE) {
   base <- .djen_base_url()
   coletado <- list()
   pagina <- 1
@@ -179,6 +182,10 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     itens_pg <- js$items %||% js$content %||% js$data %||% list()
     if (!length(itens_pg)) break
     coletado <- c(coletado, itens_pg)
+    if (isTRUE(progresso)) {
+      message(sprintf("DJEN pagina %d: %d itens (acumulado %d)",
+                      pagina, length(itens_pg), length(coletado)))
+    }
     if (length(itens_pg) < itens) break
     pagina <- pagina + 1
   }

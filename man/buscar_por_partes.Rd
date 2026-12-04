@@ -4,7 +4,7 @@
 \alias{buscar_por_partes}
 \title{Busca por varias partes de uma vez (afunila ou junta)}
 \usage{
-buscar_por_partes(nomes, tribunal = NULL, todas = TRUE, ...)
+buscar_por_partes(nomes, tribunal = NULL, todas = TRUE, progresso = TRUE, ...)
 }
 \arguments{
 \item{nomes}{Vetor de razoes sociais/partes (pelo menos duas).}
@@ -13,6 +13,9 @@ buscar_por_partes(nomes, tribunal = NULL, todas = TRUE, ...)
 
 \item{todas}{Se \code{TRUE} (padrao), so' processos onde TODAS as partes aparecem
 (afunila/intersecao); se \code{FALSE}, junta os de qualquer uma (uniao).}
+
+\item{progresso}{Se \code{TRUE} (padrao), mostra o andamento (parte atual + a
+varredura de cada uma).}
 
 \item{...}{Repassado a \code{buscar_por_parte()} (\code{data_inicio}, \code{janela_dias}, \code{oab}, \code{uf_oab}...).}
 }

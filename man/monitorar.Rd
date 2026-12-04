@@ -4,12 +4,14 @@
 \alias{monitorar}
 \title{Monitora processos e devolve apenas as NOVIDADES desde a ultima checagem}
 \usage{
-monitorar(numeros, arquivo = "rjud_estado.rds", ...)
+monitorar(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ...)
 }
 \arguments{
 \item{numeros}{Vetor de numeros CNJ.}
 
 \item{arquivo}{Caminho do arquivo de estado (.rds).}
+
+\item{progresso}{Se \code{TRUE} (padrao), mostra cada processo e quantas novidades achou.}
 
 \item{...}{Repassado a \code{acompanhar()}.}
 }

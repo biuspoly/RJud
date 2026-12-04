@@ -14,7 +14,8 @@ djen_comunicacoes(
   data_fim = NULL,
   itens = 50,
   max_paginas = 50,
-  tentativas = 4
+  tentativas = 4,
+  progresso = FALSE
 )
 }
 \arguments{
@@ -28,6 +29,9 @@ NAO e' o estado do processo - para filtrar o tribunal use \code{tribunal}.}
 \item{itens, max_paginas}{Paginacao.}
 
 \item{tentativas}{Quantas vezes insistir em 429/5xx (padrao 4).}
+
+\item{progresso}{Se \code{TRUE}, mostra uma mensagem por pagina (padrao \code{FALSE} --
+util para nome generico que pagina muito; fica quieto dentro da varredura).}
 }
 \value{
 Uma tibble de comunicacoes.

@@ -4,6 +4,13 @@
   if (is.null(a) || length(a) == 0 || (length(a) == 1 && is.na(a))) b else a
 }
 
+# Mensagem de progresso, so' quando progresso = TRUE. Formato uniforme "[i/n] ..."
+# nas funcoes que iteram (varrer janelas, varias partes, lote). Vai para stderr
+# (message), entao da' para silenciar com suppressMessages().
+.passo <- function(progresso, i, n, texto) {
+  if (isTRUE(progresso)) message(sprintf("[%d/%d] %s", i, n, texto))
+}
+
 .so_digitos <- function(x) gsub("\\D", "", x %||% "")
 
 .formatar_cnj <- function(x) {

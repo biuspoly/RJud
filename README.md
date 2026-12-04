@@ -113,6 +113,14 @@ novidades <- monitorar(procs$numero, arquivo = "estado.rds")
 > recente). Com `data_inicio`, varre de `data_fim` ate' `data_inicio` em janelas
 > de `janela_dias`, somando o que achar — e' assim que processo antigo aparece.
 
+> Progresso: as funcoes que iteram (`buscar_por_parte`, `buscar_por_partes`,
+> `acompanhar_lote`, `baixar_decisoes`, `monitorar`) mostram o andamento no
+> console (`[i/n] ...`) — em varredura longa da' para ver o pacote vivo, em vez de
+> ficar no escuro achando que travou. Desligue com `progresso = FALSE`, ou
+> silencie tudo com `suppressMessages(...)`. (O nome generico demais — ex. so'
+> "FOCO" — e' o que faz a varredura demorar: ele casa com meio mundo e pagina
+> muito; use a razao social inteira e, se der, `tribunal = "..."`.)
+
 ## Chave e endpoints (se mudarem)
 
 A chave do DataJud e as URLs **nao ficam chumbadas**: resolvem por variavel de
