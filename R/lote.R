@@ -39,46 +39,52 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = 
                              pausa = 0.5, progresso = TRUE, ...) {
   if (is.null(nome) && is.null(oab)) stop("Informe nome (razao social) e/ou oab.")
 
-  coletar <- list()
+  comunicacoes_coletadas <- list()
   if (is.null(data_inicio)) {
-    coletar[[1]] <- djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab,
-                                      tribunal = tribunal, ...)
+    comunicacoes_coletadas[[1]] <- djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab,
+                                                     tribunal = tribunal, ...)
   } else {
     data_fim <- as.Date(data_fim); data_inicio <- as.Date(data_inicio)
-    total <- as.integer(ceiling((as.numeric(data_fim - data_inicio) + 1) / janela_dias))
-    alvo <- nome %||% oab
-    fim <- data_fim; idx <- 0L
-    while (fim >= data_inicio) {
-      ini <- max(data_inicio, fim - (janela_dias - 1))
-      idx <- idx + 1L
-      com <- tryCatch(djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab,
-                                        tribunal = tribunal,
-                                        data_inicio = as.character(ini),
-                                        data_fim = as.character(fim), ...),
-                      error = function(e) NULL)
-      k <- if (!is.null(com)) nrow(com) else 0L
-      .passo(progresso, idx, total,
-             sprintf('"%s" %s..%s: %d comunicacoes', substr(alvo, 1, 40), ini, fim, k))
-      if (!is.null(com) && nrow(com)) coletar[[length(coletar) + 1]] <- com
-      fim <- ini - 1
-      if (fim >= data_inicio && pausa > 0) Sys.sleep(pausa)
+    total_janelas <- as.integer(ceiling((as.numeric(data_fim - data_inicio) + 1) / janela_dias))
+    termo_busca <- nome %||% oab
+    fim_janela <- data_fim; n_janela <- 0L
+    while (fim_janela >= data_inicio) {
+      inicio_janela <- max(data_inicio, fim_janela - (janela_dias - 1))
+      n_janela <- n_janela + 1L
+      comunicacoes_janela <- tryCatch(
+        djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab, tribunal = tribunal,
+                          data_inicio = as.character(inicio_janela),
+                          data_fim = as.character(fim_janela), ...),
+        error = function(e) NULL)
+      qtd_comunicacoes <- if (!is.null(comunicacoes_janela)) nrow(comunicacoes_janela) else 0L
+      .passo(progresso, n_janela, total_janelas,
+             sprintf('"%s" %s..%s: %d comunicacoes', substr(termo_busca, 1, 40),
+                     inicio_janela, fim_janela, qtd_comunicacoes))
+      if (!is.null(comunicacoes_janela) && nrow(comunicacoes_janela)) {
+        comunicacoes_coletadas[[length(comunicacoes_coletadas) + 1]] <- comunicacoes_janela
+      }
+      fim_janela <- inicio_janela - 1
+      if (fim_janela >= data_inicio && pausa > 0) Sys.sleep(pausa)
     }
   }
 
-  coletar <- coletar[vapply(coletar, function(x) !is.null(x) && nrow(x) > 0, logical(1))]
-  if (!length(coletar)) {
+  comunicacoes_coletadas <- comunicacoes_coletadas[
+    vapply(comunicacoes_coletadas, function(tabela) !is.null(tabela) && nrow(tabela) > 0, logical(1))]
+  if (!length(comunicacoes_coletadas)) {
     return(tibble::tibble(numero = character(0), tribunal = character(0),
                           comunicacoes = integer(0), ultima_data = character(0)))
   }
-  todas <- do.call(rbind, coletar)
-  todas <- todas[!is.na(todas$numero) & nzchar(todas$numero), ]
-  nums <- unique(todas$numero)
+  comunicacoes_todas <- do.call(rbind, comunicacoes_coletadas)
+  comunicacoes_todas <- comunicacoes_todas[!is.na(comunicacoes_todas$numero) &
+                                             nzchar(comunicacoes_todas$numero), ]
+  numeros_unicos <- unique(comunicacoes_todas$numero)
   tibble::tibble(
-    numero = nums,
-    tribunal = vapply(nums, function(n) sigla_por_numero(n) %||% NA_character_, character(1)),
-    comunicacoes = vapply(nums, function(n) sum(todas$numero == n), integer(1)),
-    ultima_data = vapply(nums, function(n) {
-      d <- todas$data[todas$numero == n]; substr(max(d, na.rm = TRUE), 1, 10)
+    numero = numeros_unicos,
+    tribunal = vapply(numeros_unicos, function(numero) sigla_por_numero(numero) %||% NA_character_, character(1)),
+    comunicacoes = vapply(numeros_unicos, function(numero) sum(comunicacoes_todas$numero == numero), integer(1)),
+    ultima_data = vapply(numeros_unicos, function(numero) {
+      datas_do_processo <- comunicacoes_todas$data[comunicacoes_todas$numero == numero]
+      substr(max(datas_do_processo, na.rm = TRUE), 1, 10)
     }, character(1))
   )
 }
@@ -115,25 +121,25 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = 
 buscar_por_partes <- function(nomes, tribunal = NULL, todas = TRUE, progresso = TRUE, ...) {
   nomes <- unique(nomes[!is.na(nomes) & nzchar(nomes)])
   if (length(nomes) < 2) stop("Informe pelo menos duas partes.")
-  achados <- vector("list", length(nomes))
-  for (i in seq_along(nomes)) {
-    .passo(progresso, i, length(nomes), sprintf('parte "%s"', substr(nomes[i], 1, 40)))
-    achados[[i]] <- buscar_por_parte(nome = nomes[i], tribunal = tribunal,
-                                     progresso = progresso, ...)
+  achados_por_parte <- vector("list", length(nomes))
+  for (indice in seq_along(nomes)) {
+    .passo(progresso, indice, length(nomes), sprintf('parte "%s"', substr(nomes[indice], 1, 40)))
+    achados_por_parte[[indice]] <- buscar_por_parte(nome = nomes[indice], tribunal = tribunal,
+                                                    progresso = progresso, ...)
   }
-  numeros <- lapply(achados, function(x) x$numero)
-  comuns <- if (todas) Reduce(intersect, numeros) else Reduce(union, numeros)
-  vazio <- tibble::tibble(numero = character(0), tribunal = character(0),
-                          comunicacoes = integer(0), ultima_data = character(0))
-  if (!length(comuns)) return(vazio)
-  todos <- do.call(rbind, achados)
-  todos <- todos[todos$numero %in% comuns, ]
-  nums <- unique(todos$numero)
+  numeros_por_parte <- lapply(achados_por_parte, function(achado) achado$numero)
+  numeros_comuns <- if (todas) Reduce(intersect, numeros_por_parte) else Reduce(union, numeros_por_parte)
+  tabela_vazia <- tibble::tibble(numero = character(0), tribunal = character(0),
+                                 comunicacoes = integer(0), ultima_data = character(0))
+  if (!length(numeros_comuns)) return(tabela_vazia)
+  achados_juntos <- do.call(rbind, achados_por_parte)
+  achados_juntos <- achados_juntos[achados_juntos$numero %in% numeros_comuns, ]
+  numeros_unicos <- unique(achados_juntos$numero)
   tibble::tibble(
-    numero = nums,
-    tribunal = unname(vapply(nums, function(n) todos$tribunal[todos$numero == n][1], character(1))),
-    comunicacoes = unname(vapply(nums, function(n) sum(todos$comunicacoes[todos$numero == n]), integer(1))),
-    ultima_data = unname(vapply(nums, function(n) max(todos$ultima_data[todos$numero == n], na.rm = TRUE), character(1)))
+    numero = numeros_unicos,
+    tribunal = unname(vapply(numeros_unicos, function(numero) achados_juntos$tribunal[achados_juntos$numero == numero][1], character(1))),
+    comunicacoes = unname(vapply(numeros_unicos, function(numero) sum(achados_juntos$comunicacoes[achados_juntos$numero == numero]), integer(1))),
+    ultima_data = unname(vapply(numeros_unicos, function(numero) max(achados_juntos$ultima_data[achados_juntos$numero == numero], na.rm = TRUE), character(1)))
   )
 }
 
@@ -162,39 +168,39 @@ buscar_por_partes <- function(nomes, tribunal = NULL, todas = TRUE, progresso = 
 #' @export
 acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, progresso = TRUE, ...) {
   numeros <- unique(numeros)
-  detalhes <- vector("list", length(numeros))
-  for (i in seq_along(numeros)) {
-    n <- numeros[i]
-    .passo(progresso, i, length(numeros), sprintf("processo %s", .formatar_cnj(n)))
-    detalhes[[i]] <- tryCatch(acompanhar(n, ...),
-                    error = function(e) structure(list(numero = .formatar_cnj(n),
-                      dados = tibble::tibble(tribunal = sigla_por_numero(n) %||% NA_character_),
+  processos <- vector("list", length(numeros))
+  for (indice in seq_along(numeros)) {
+    numero <- numeros[indice]
+    .passo(progresso, indice, length(numeros), sprintf("processo %s", .formatar_cnj(numero)))
+    processos[[indice]] <- tryCatch(acompanhar(numero, ...),
+                    error = function(e) structure(list(numero = .formatar_cnj(numero),
+                      dados = tibble::tibble(tribunal = sigla_por_numero(numero) %||% NA_character_),
                       movimentos = tibble::tibble(), comunicacoes = tibble::tibble(),
                       fontes = character(0), erros = list(geral = conditionMessage(e))),
                       class = "rjud_processo"))
-    if (i < length(numeros) && pausa > 0) Sys.sleep(pausa)
+    if (indice < length(numeros) && pausa > 0) Sys.sleep(pausa)
   }
-  detalhes <- stats::setNames(detalhes, numeros)
-  if (detalhado) return(detalhes)
+  processos <- stats::setNames(processos, numeros)
+  if (detalhado) return(processos)
 
   # resumo: uma linha por processo (o detalhe completo fica no atributo "detalhes")
-  linhas <- lapply(detalhes, function(obj) {
-    ult <- if (!is.null(obj$movimentos) && nrow(obj$movimentos)) obj$movimentos[1, ] else NULL
+  linhas_resumo <- lapply(processos, function(processo) {
+    ultimo_movimento <- if (!is.null(processo$movimentos) && nrow(processo$movimentos)) processo$movimentos[1, ] else NULL
     tibble::tibble(
-      numero = obj$numero,
-      tribunal = if ("tribunal" %in% names(obj$dados)) obj$dados$tribunal[1] %||% NA_character_ else NA_character_,
-      classe = if ("classe" %in% names(obj$dados)) obj$dados$classe[1] %||% NA_character_ else NA_character_,
-      n_movimentos = if (!is.null(obj$movimentos)) nrow(obj$movimentos) else 0L,
-      n_comunicacoes = if (!is.null(obj$comunicacoes)) nrow(obj$comunicacoes) else 0L,
-      ultimo_mov_data = if (!is.null(ult)) substr(ult$data %||% "", 1, 10) else NA_character_,
-      ultimo_mov = if (!is.null(ult)) substr(ult$descricao %||% "", 1, 120) else NA_character_,
-      fontes = paste(obj$fontes %||% "-", collapse = ","),
-      erro = if (length(obj$erros)) paste(names(obj$erros), collapse = ",") else NA_character_
+      numero = processo$numero,
+      tribunal = if ("tribunal" %in% names(processo$dados)) processo$dados$tribunal[1] %||% NA_character_ else NA_character_,
+      classe = if ("classe" %in% names(processo$dados)) processo$dados$classe[1] %||% NA_character_ else NA_character_,
+      n_movimentos = if (!is.null(processo$movimentos)) nrow(processo$movimentos) else 0L,
+      n_comunicacoes = if (!is.null(processo$comunicacoes)) nrow(processo$comunicacoes) else 0L,
+      ultimo_mov_data = if (!is.null(ultimo_movimento)) substr(ultimo_movimento$data %||% "", 1, 10) else NA_character_,
+      ultimo_mov = if (!is.null(ultimo_movimento)) substr(ultimo_movimento$descricao %||% "", 1, 120) else NA_character_,
+      fontes = paste(processo$fontes %||% "-", collapse = ","),
+      erro = if (length(processo$erros)) paste(names(processo$erros), collapse = ",") else NA_character_
     )
   })
-  res <- tibble::as_tibble(do.call(rbind, linhas))
-  attr(res, "detalhes") <- detalhes
-  res
+  tabela_resumo <- tibble::as_tibble(do.call(rbind, linhas_resumo))
+  attr(tabela_resumo, "detalhes") <- processos
+  tabela_resumo
 }
 
 #' Baixa as decisoes publicadas (texto e/ou PDF) de uma lista de processos
@@ -219,49 +225,50 @@ baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1,
                             progresso = TRUE, ...) {
   if (!dir.exists(pasta)) dir.create(pasta, recursive = TRUE)
   numeros <- unique(numeros)
-  resumo <- vector("list", length(numeros))
-  for (i in seq_along(numeros)) {
-    n <- numeros[i]
-    com <- tryCatch(djen_comunicacoes(numero = n, ...), error = function(e) NULL)
-    sub <- file.path(pasta, .so_digitos(n))
-    ntxt <- 0L; npdf <- 0L
-    if (!is.null(com) && nrow(com)) {
-      if (!dir.exists(sub)) dir.create(sub, recursive = TRUE)
-      for (j in seq_len(nrow(com))) {
-        rotulo <- sprintf("%03d_%s_%s", j, substr(com$data[j] %||% "", 1, 10),
-                          .nome_arquivo_seguro(com$tipo[j] %||% "comunicacao"))
-        if (texto && nzchar(com$texto[j] %||% "")) {
-          cab <- c(paste("Processo:", com$numero[j]),
-                   paste("Data:", com$data[j]),
-                   paste("Tribunal:", com$tribunal[j]),
-                   paste("Tipo:", com$tipo[j]),
-                   paste("Documento:", com$documento[j]),
-                   paste("Classe:", com$classe[j]),
-                   paste("Orgao:", com$orgao[j]),
-                   paste("Advogados:", com$advogados[j]),
-                   "", "--------", "", com$texto[j])
-          con <- file(file.path(sub, paste0(rotulo, ".txt")), open = "w", encoding = "UTF-8")
-          writeLines(enc2utf8(cab), con); close(con)
-          ntxt <- ntxt + 1L
+  resumo_por_processo <- vector("list", length(numeros))
+  for (indice in seq_along(numeros)) {
+    numero <- numeros[indice]
+    comunicacoes <- tryCatch(djen_comunicacoes(numero = numero, ...), error = function(e) NULL)
+    subpasta <- file.path(pasta, .so_digitos(numero))
+    qtd_txt <- 0L; qtd_pdf <- 0L
+    if (!is.null(comunicacoes) && nrow(comunicacoes)) {
+      if (!dir.exists(subpasta)) dir.create(subpasta, recursive = TRUE)
+      for (indice_com in seq_len(nrow(comunicacoes))) {
+        rotulo <- sprintf("%03d_%s_%s", indice_com, substr(comunicacoes$data[indice_com] %||% "", 1, 10),
+                          .nome_arquivo_seguro(comunicacoes$tipo[indice_com] %||% "comunicacao"))
+        if (texto && nzchar(comunicacoes$texto[indice_com] %||% "")) {
+          cabecalho <- c(paste("Processo:", comunicacoes$numero[indice_com]),
+                         paste("Data:", comunicacoes$data[indice_com]),
+                         paste("Tribunal:", comunicacoes$tribunal[indice_com]),
+                         paste("Tipo:", comunicacoes$tipo[indice_com]),
+                         paste("Documento:", comunicacoes$documento[indice_com]),
+                         paste("Classe:", comunicacoes$classe[indice_com]),
+                         paste("Orgao:", comunicacoes$orgao[indice_com]),
+                         paste("Advogados:", comunicacoes$advogados[indice_com]),
+                         "", "--------", "", comunicacoes$texto[indice_com])
+          conexao <- file(file.path(subpasta, paste0(rotulo, ".txt")), open = "w", encoding = "UTF-8")
+          writeLines(enc2utf8(cabecalho), conexao); close(conexao)
+          qtd_txt <- qtd_txt + 1L
         }
-        if (pdf && nzchar(com$hash[j] %||% "")) {
-          ok <- tryCatch({ djen_baixar_teor(com$hash[j], file.path(sub, paste0(rotulo, ".pdf"))); TRUE },
-                         error = function(e) FALSE)
-          if (ok) npdf <- npdf + 1L
+        if (pdf && nzchar(comunicacoes$hash[indice_com] %||% "")) {
+          baixou_pdf <- tryCatch({ djen_baixar_teor(comunicacoes$hash[indice_com],
+                                                    file.path(subpasta, paste0(rotulo, ".pdf"))); TRUE },
+                                 error = function(e) FALSE)
+          if (baixou_pdf) qtd_pdf <- qtd_pdf + 1L
         }
       }
     }
-    .passo(progresso, i, length(numeros),
-           sprintf("processo %s: %d txt, %d pdf", .formatar_cnj(n), ntxt, npdf))
-    resumo[[i]] <- tibble::tibble(
-      numero = .formatar_cnj(n),
-      comunicacoes = if (is.null(com)) 0L else nrow(com),
-      txt = ntxt, pdf = npdf,
-      pasta = if (ntxt + npdf > 0) sub else NA_character_
+    .passo(progresso, indice, length(numeros),
+           sprintf("processo %s: %d txt, %d pdf", .formatar_cnj(numero), qtd_txt, qtd_pdf))
+    resumo_por_processo[[indice]] <- tibble::tibble(
+      numero = .formatar_cnj(numero),
+      comunicacoes = if (is.null(comunicacoes)) 0L else nrow(comunicacoes),
+      txt = qtd_txt, pdf = qtd_pdf,
+      pasta = if (qtd_txt + qtd_pdf > 0) subpasta else NA_character_
     )
-    if (i < length(numeros) && pausa > 0) Sys.sleep(pausa)
+    if (indice < length(numeros) && pausa > 0) Sys.sleep(pausa)
   }
-  tibble::as_tibble(do.call(rbind, resumo))
+  tibble::as_tibble(do.call(rbind, resumo_por_processo))
 }
 
 #' Monitora processos e devolve apenas as NOVIDADES desde a ultima checagem
@@ -284,31 +291,31 @@ monitorar <- function(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ..
   estado <- if (file.exists(arquivo)) readRDS(arquivo) else list()
   numeros <- unique(numeros)
   novidades <- list()
-  for (i in seq_along(numeros)) {
-    n <- numeros[i]
-    nkey <- .so_digitos(n)
-    obj <- tryCatch(acompanhar(n, ...), error = function(e) NULL)
-    if (is.null(obj) || is.null(obj$movimentos) || !nrow(obj$movimentos)) {
-      .passo(progresso, i, length(numeros), sprintf("processo %s: 0 novidades", .formatar_cnj(n)))
+  for (indice in seq_along(numeros)) {
+    numero <- numeros[indice]
+    digitos <- .so_digitos(numero)
+    processo <- tryCatch(acompanhar(numero, ...), error = function(e) NULL)
+    if (is.null(processo) || is.null(processo$movimentos) || !nrow(processo$movimentos)) {
+      .passo(progresso, indice, length(numeros), sprintf("processo %s: 0 novidades", .formatar_cnj(numero)))
       next
     }
-    chaves <- paste(obj$movimentos$fonte, obj$movimentos$data, obj$movimentos$descricao)
-    vistos <- estado[[nkey]] %||% character(0)
-    novos <- !(chaves %in% vistos)
-    if (any(novos)) {
-      nv <- obj$movimentos[novos, ]
-      nv$numero <- obj$numero
-      novidades[[nkey]] <- nv
+    chaves_atuais <- paste(processo$movimentos$fonte, processo$movimentos$data, processo$movimentos$descricao)
+    chaves_vistas <- estado[[digitos]] %||% character(0)
+    eh_novo <- !(chaves_atuais %in% chaves_vistas)
+    if (any(eh_novo)) {
+      movimentos_novos <- processo$movimentos[eh_novo, ]
+      movimentos_novos$numero <- processo$numero
+      novidades[[digitos]] <- movimentos_novos
     }
-    .passo(progresso, i, length(numeros),
-           sprintf("processo %s: %d novidades", .formatar_cnj(n), sum(novos)))
-    estado[[nkey]] <- union(vistos, chaves)
+    .passo(progresso, indice, length(numeros),
+           sprintf("processo %s: %d novidades", .formatar_cnj(numero), sum(eh_novo)))
+    estado[[digitos]] <- union(chaves_vistas, chaves_atuais)
   }
   saveRDS(estado, arquivo)
   if (!length(novidades)) {
     message("Nenhuma novidade.")
     return(tibble::tibble())
   }
-  out <- tibble::as_tibble(do.call(rbind, novidades))
-  out[, c("numero", "fonte", "data", "descricao")]
+  tabela_novidades <- tibble::as_tibble(do.call(rbind, novidades))
+  tabela_novidades[, c("numero", "fonte", "data", "descricao")]
 }

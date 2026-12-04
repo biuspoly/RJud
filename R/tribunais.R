@@ -11,22 +11,22 @@
   if (isTRUE(progresso)) message(sprintf("[%d/%d] %s", i, n, texto))
 }
 
-.so_digitos <- function(x) gsub("\\D", "", x %||% "")
+.so_digitos <- function(texto) gsub("\\D", "", texto %||% "")
 
-.formatar_cnj <- function(x) {
-  d <- .so_digitos(x)
-  if (nchar(d) != 20) return(x)
+.formatar_cnj <- function(numero) {
+  digitos <- .so_digitos(numero)
+  if (nchar(digitos) != 20) return(numero)
   sprintf("%s-%s.%s.%s.%s.%s",
-          substr(d, 1, 7), substr(d, 8, 9), substr(d, 10, 13),
-          substr(d, 14, 14), substr(d, 15, 16), substr(d, 17, 20))
+          substr(digitos, 1, 7), substr(digitos, 8, 9), substr(digitos, 10, 13),
+          substr(digitos, 14, 14), substr(digitos, 15, 16), substr(digitos, 17, 20))
 }
 
 # tira o que nao pode em nome de arquivo (Windows inclusive) e encurta
-.nome_arquivo_seguro <- function(x, max = 60) {
-  x <- gsub('[\\\\/:*?"<>|\r\n\t]+', " ", x %||% "")
-  x <- trimws(gsub("\\s+", " ", x))
-  x <- substr(x, 1, max)
-  if (!nzchar(x)) "arquivo" else x
+.nome_arquivo_seguro <- function(texto, limite = 60) {
+  texto <- gsub('[\\\\/:*?"<>|\r\n\t]+', " ", texto %||% "")
+  texto <- trimws(gsub("\\s+", " ", texto))
+  texto <- substr(texto, 1, limite)
+  if (!nzchar(texto)) "arquivo" else texto
 }
 
 # codigo TR da Justica Estadual (segmento J = 8) -> sigla
@@ -47,21 +47,21 @@
 #' sigla_por_numero("1234567-89.2024.8.17.0001")
 #' @export
 sigla_por_numero <- function(numero) {
-  d <- .so_digitos(numero)
-  if (nchar(d) != 20) return(NULL)
-  j <- substr(d, 14, 14)
-  tr <- substr(d, 15, 16)
-  if (j == "8") return(unname(.ESTADUAL[tr]))
-  if (j == "4") return(paste0("TRF", as.integer(tr)))
-  if (j == "5") return(paste0("TRT", as.integer(tr)))
-  if (j == "6") return(paste0("TRE", tr))
-  if (j %in% c("1", "2", "3")) return(c("1" = "STF", "2" = "CNJ", "3" = "STJ")[[j]])
+  digitos <- .so_digitos(numero)
+  if (nchar(digitos) != 20) return(NULL)
+  segmento <- substr(digitos, 14, 14)
+  codigo_tribunal <- substr(digitos, 15, 16)
+  if (segmento == "8") return(unname(.ESTADUAL[codigo_tribunal]))
+  if (segmento == "4") return(paste0("TRF", as.integer(codigo_tribunal)))
+  if (segmento == "5") return(paste0("TRT", as.integer(codigo_tribunal)))
+  if (segmento == "6") return(paste0("TRE", codigo_tribunal))
+  if (segmento %in% c("1", "2", "3")) return(c("1" = "STF", "2" = "CNJ", "3" = "STJ")[[segmento]])
   NULL
 }
 
 # alias usado pela API Publica do DataJud (ex. "api_publica_tjpe")
 .datajud_alias <- function(numero) {
-  s <- sigla_por_numero(numero)
-  if (is.null(s)) return(NULL)
-  paste0("api_publica_", tolower(s))
+  sigla <- sigla_por_numero(numero)
+  if (is.null(sigla)) return(NULL)
+  paste0("api_publica_", tolower(sigla))
 }

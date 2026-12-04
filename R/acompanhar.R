@@ -18,67 +18,70 @@
 #' }
 #' @export
 acompanhar <- function(numero, fontes = c("datajud", "djen"), ...) {
-  usar <- intersect(fontes, c("datajud", "djen"))
+  fontes_a_usar <- intersect(fontes, c("datajud", "djen"))
 
   dados <- tibble::tibble(numero = .formatar_cnj(numero),
                           tribunal = sigla_por_numero(numero) %||% NA_character_)
   comunicacoes <- tibble::tibble()
-  linha <- list()
-  usadas <- character(0)
+  linhas_do_tempo <- list()
+  fontes_usadas <- character(0)
   erros <- character(0)
 
-  if ("datajud" %in% usar) {
-    r <- tryCatch(datajud_processo(numero), error = function(e) {erros[["datajud"]] <<- conditionMessage(e); NULL})
-    if (!is.null(r)) {
-      usadas <- c(usadas, "datajud")
-      if (nrow(r$dados)) dados <- merge_dados(dados, r$dados)
-      if (nrow(r$movimentos)) {
-        desc <- r$movimentos$descricao
+  if ("datajud" %in% fontes_a_usar) {
+    resultado_datajud <- tryCatch(datajud_processo(numero),
+                                  error = function(e) {erros[["datajud"]] <<- conditionMessage(e); NULL})
+    if (!is.null(resultado_datajud)) {
+      fontes_usadas <- c(fontes_usadas, "datajud")
+      if (nrow(resultado_datajud$dados)) dados <- merge_dados(dados, resultado_datajud$dados)
+      if (nrow(resultado_datajud$movimentos)) {
+        descricoes <- resultado_datajud$movimentos$descricao
         # mostra o grau na linha do tempo so' quando o processo tem mais de uma
         # instancia (senao mantem a saida enxuta de processo de grau unico)
-        g <- r$movimentos$grau
-        if (!is.null(g) && length(unique(g[!is.na(g)])) > 1) {
-          tag <- ifelse(is.na(g) | !nzchar(g), "", paste0("[", g, "] "))
-          desc <- paste0(tag, desc)
+        graus <- resultado_datajud$movimentos$grau
+        if (!is.null(graus) && length(unique(graus[!is.na(graus)])) > 1) {
+          marcador_grau <- ifelse(is.na(graus) | !nzchar(graus), "", paste0("[", graus, "] "))
+          descricoes <- paste0(marcador_grau, descricoes)
         }
-        linha[["datajud"]] <- tibble::tibble(fonte = "datajud", data = r$movimentos$data,
-                                             descricao = desc)
+        linhas_do_tempo[["datajud"]] <- tibble::tibble(fonte = "datajud",
+                                                       data = resultado_datajud$movimentos$data,
+                                                       descricao = descricoes)
       }
     }
   }
-  if ("djen" %in% usar) {
-    r <- tryCatch(djen_comunicacoes(numero = numero, ...), error = function(e) {erros[["djen"]] <<- conditionMessage(e); NULL})
-    if (!is.null(r) && nrow(r)) {
-      usadas <- c(usadas, "djen")
-      comunicacoes <- r
-      rotulo <- paste0("[comunicacao] ", r$tipo %||% "",
-                       ifelse(is.na(r$documento %||% NA), "", paste0(" - ", r$documento)),
-                       " - ", r$orgao %||% "")
-      linha[["djen"]] <- tibble::tibble(fonte = "djen", data = r$data, descricao = rotulo)
+  if ("djen" %in% fontes_a_usar) {
+    resultado_djen <- tryCatch(djen_comunicacoes(numero = numero, ...),
+                               error = function(e) {erros[["djen"]] <<- conditionMessage(e); NULL})
+    if (!is.null(resultado_djen) && nrow(resultado_djen)) {
+      fontes_usadas <- c(fontes_usadas, "djen")
+      comunicacoes <- resultado_djen
+      rotulo <- paste0("[comunicacao] ", resultado_djen$tipo %||% "",
+                       ifelse(is.na(resultado_djen$documento %||% NA), "", paste0(" - ", resultado_djen$documento)),
+                       " - ", resultado_djen$orgao %||% "")
+      linhas_do_tempo[["djen"]] <- tibble::tibble(fonte = "djen", data = resultado_djen$data, descricao = rotulo)
     }
   }
 
-  movimentos <- if (length(linha)) {
-    mv <- do.call(rbind, linha)
-    mv <- mv[order(mv$data, decreasing = TRUE), ]
-    rownames(mv) <- NULL
-    tibble::as_tibble(mv)
+  movimentos <- if (length(linhas_do_tempo)) {
+    movimentos_unificados <- do.call(rbind, linhas_do_tempo)
+    movimentos_unificados <- movimentos_unificados[order(movimentos_unificados$data, decreasing = TRUE), ]
+    rownames(movimentos_unificados) <- NULL
+    tibble::as_tibble(movimentos_unificados)
   } else tibble::tibble()
 
   structure(list(numero = .formatar_cnj(numero), dados = dados, movimentos = movimentos,
-                 comunicacoes = comunicacoes, fontes = usadas, erros = erros),
+                 comunicacoes = comunicacoes, fontes = fontes_usadas, erros = erros),
             class = "rjud_processo")
 }
 
 # combina duas 1-linhas preenchendo NAs (fontes se complementam)
-merge_dados <- function(a, b) {
-  for (col in names(b)) {
-    v <- b[[col]][1]
-    if (!is.null(v) && !is.na(v) && nzchar(as.character(v))) {
-      if (is.null(a[[col]]) || is.na(a[[col]][1])) a[[col]] <- v
+merge_dados <- function(acumulado, complemento) {
+  for (coluna in names(complemento)) {
+    valor <- complemento[[coluna]][1]
+    if (!is.null(valor) && !is.na(valor) && nzchar(as.character(valor))) {
+      if (is.null(acumulado[[coluna]]) || is.na(acumulado[[coluna]][1])) acumulado[[coluna]] <- valor
     }
   }
-  a
+  acumulado
 }
 
 #' Linha do tempo unificada de um processo (atalho)
@@ -100,20 +103,20 @@ print.rjud_processo <- function(x, ...) {
   if (!is.null(x$dados$tribunal)) cat("Tribunal:", x$dados$tribunal[1] %||% "?", "\n")
   if ("classe" %in% names(x$dados) && !is.na(x$dados$classe[1])) cat("Classe:", x$dados$classe[1], "\n")
   cat("Fontes:", paste(x$fontes %||% "-", collapse = ", "), "\n")
-  nm <- if (!is.null(x$movimentos)) nrow(x$movimentos) else 0
-  nc <- if (!is.null(x$comunicacoes)) nrow(x$comunicacoes) else 0
-  cat(sprintf("Movimentos: %d | Comunicacoes (DJEN): %d\n", nm, nc))
-  if (nm) {
+  qtd_movimentos <- if (!is.null(x$movimentos)) nrow(x$movimentos) else 0
+  qtd_comunicacoes <- if (!is.null(x$comunicacoes)) nrow(x$comunicacoes) else 0
+  cat(sprintf("Movimentos: %d | Comunicacoes (DJEN): %d\n", qtd_movimentos, qtd_comunicacoes))
+  if (qtd_movimentos) {
     cat("\nUltimos movimentos:\n")
-    topo <- utils::head(x$movimentos, 5)
-    for (i in seq_len(nrow(topo))) {
-      cat(sprintf("  [%s] %s: %s\n", topo$fonte[i], substr(topo$data[i] %||% "", 1, 10),
-                  substr(topo$descricao[i] %||% "", 1, 90)))
+    ultimos <- utils::head(x$movimentos, 5)
+    for (indice in seq_len(nrow(ultimos))) {
+      cat(sprintf("  [%s] %s: %s\n", ultimos$fonte[indice], substr(ultimos$data[indice] %||% "", 1, 10),
+                  substr(ultimos$descricao[indice] %||% "", 1, 90)))
     }
   }
   if (length(x$erros)) {
     cat("\nFontes com erro:\n")
-    for (f in names(x$erros)) cat(sprintf("  %s: %s\n", f, substr(x$erros[[f]], 1, 120)))
+    for (fonte in names(x$erros)) cat(sprintf("  %s: %s\n", fonte, substr(x$erros[[fonte]], 1, 120)))
   }
   invisible(x)
 }

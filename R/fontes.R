@@ -35,10 +35,10 @@ datajud_apikey <- function() {
   Sys.getenv("DJEN_BASE_URL", unset = "https://comunicaapi.pje.jus.br/api/v1/comunicacao")
 }
 
-.resp_json_tolerante <- function(resp) {
-  txt <- httr2::resp_body_string(resp)
-  out <- tryCatch(jsonlite::fromJSON(txt, simplifyVector = FALSE), error = function(e) NULL)
-  list(json = out, txt = txt)
+.resp_json_tolerante <- function(resposta) {
+  corpo_texto <- httr2::resp_body_string(resposta)
+  json <- tryCatch(jsonlite::fromJSON(corpo_texto, simplifyVector = FALSE), error = function(e) NULL)
+  list(json = json, txt = corpo_texto)
 }
 
 #' Consulta metadados e movimentos de um processo no DataJud
@@ -61,64 +61,64 @@ datajud_apikey <- function() {
 #' }
 #' @export
 datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) {
-  alias <- .datajud_alias(numero)
-  if (is.null(alias)) stop("Nao identifiquei o tribunal pelo numero informado.")
-  url <- sprintf("%s/%s/_search", .datajud_base_url(), alias)
+  alias_datajud <- .datajud_alias(numero)
+  if (is.null(alias_datajud)) stop("Nao identifiquei o tribunal pelo numero informado.")
+  url <- sprintf("%s/%s/_search", .datajud_base_url(), alias_datajud)
   # size alto: o mesmo numero pode ter um documento por grau/instancia.
-  corpo <- list(size = 100,
-                query = list(match = list(numeroProcesso = .so_digitos(numero))))
-  resp <- httr2::request(url) |>
+  corpo_requisicao <- list(size = 100,
+                           query = list(match = list(numeroProcesso = .so_digitos(numero))))
+  resposta <- httr2::request(url) |>
     httr2::req_headers(Authorization = paste("APIKey", apikey)) |>
-    httr2::req_body_json(corpo) |>
+    httr2::req_body_json(corpo_requisicao) |>
     httr2::req_retry(max_tries = tentativas,
-                     is_transient = function(resp) httr2::resp_status(resp) %in% c(429, 500, 502, 503, 504),
-                     backoff = function(i) min(2 ^ i, 30)) |>
-    httr2::req_error(is_error = function(resp) FALSE) |>
+                     is_transient = function(resposta) httr2::resp_status(resposta) %in% c(429, 500, 502, 503, 504),
+                     backoff = function(tentativa) min(2 ^ tentativa, 30)) |>
+    httr2::req_error(is_error = function(resposta) FALSE) |>
     httr2::req_perform()
-  if (httr2::resp_status(resp) != 200) {
-    stop(sprintf("DataJud HTTP %s: %s", httr2::resp_status(resp),
-                 substr(httr2::resp_body_string(resp), 1, 200)))
+  if (httr2::resp_status(resposta) != 200) {
+    stop(sprintf("DataJud HTTP %s: %s", httr2::resp_status(resposta),
+                 substr(httr2::resp_body_string(resposta), 1, 200)))
   }
-  js <- .resp_json_tolerante(resp)$json
-  hits <- js$hits$hits
-  if (is.null(hits) || length(hits) == 0) {
+  json <- .resp_json_tolerante(resposta)$json
+  ocorrencias <- json$hits$hits
+  if (is.null(ocorrencias) || length(ocorrencias) == 0) {
     return(list(dados = tibble::tibble(numero = .formatar_cnj(numero)),
                 movimentos = tibble::tibble()))
   }
   # O DataJud pode devolver MAIS DE UM documento para o mesmo numero (um por
-  # grau/instancia: 1o grau no TJ, recurso no TR). Pega o cadastro do 1o hit,
-  # mas junta os movimentos de TODOS os hits -- senao perde a tramitacao das
-  # outras instancias (comum no trabalhista). Cada movimento leva o grau de
-  # onde veio, e a lista final e' deduplicada.
-  src <- hits[[1]]$`_source`
-  graus <- unique(stats::na.omit(vapply(hits,
-    function(h) h$`_source`$grau %||% NA_character_, character(1))))
+  # grau/instancia: 1o grau no TJ, recurso no TR). Pega o cadastro do 1o, mas
+  # junta os movimentos de TODOS -- senao perde a tramitacao das outras
+  # instancias (comum no trabalhista). Cada movimento leva o grau de onde veio,
+  # e a lista final e' deduplicada.
+  cadastro <- ocorrencias[[1]]$`_source`
+  graus <- unique(stats::na.omit(vapply(ocorrencias,
+    function(ocorrencia) ocorrencia$`_source`$grau %||% NA_character_, character(1))))
   dados <- tibble::tibble(
     numero = .formatar_cnj(numero),
-    tribunal = src$tribunal %||% sigla_por_numero(numero) %||% NA_character_,
-    classe = src$classe$nome %||% NA_character_,
-    orgao_julgador = src$orgaoJulgador$nome %||% NA_character_,
+    tribunal = cadastro$tribunal %||% sigla_por_numero(numero) %||% NA_character_,
+    classe = cadastro$classe$nome %||% NA_character_,
+    orgao_julgador = cadastro$orgaoJulgador$nome %||% NA_character_,
     grau = if (length(graus)) paste(graus, collapse = ", ") else NA_character_,
-    data_ajuizamento = src$dataAjuizamento %||% NA_character_
+    data_ajuizamento = cadastro$dataAjuizamento %||% NA_character_
   )
-  por_hit <- list()
-  for (h in hits) {
-    hs <- h$`_source`
-    movs <- hs$movimentos %||% list()
-    if (!length(movs)) next
-    por_hit[[length(por_hit) + 1]] <- tibble::tibble(
-      data = vapply(movs, function(m) m$dataHora %||% NA_character_, character(1)),
-      codigo = vapply(movs, function(m) as.character(m$codigo %||% NA), character(1)),
-      descricao = vapply(movs, function(m) m$nome %||% NA_character_, character(1)),
-      grau = hs$grau %||% NA_character_
+  movimentos_por_ocorrencia <- list()
+  for (ocorrencia in ocorrencias) {
+    dados_ocorrencia <- ocorrencia$`_source`
+    movimentos_brutos <- dados_ocorrencia$movimentos %||% list()
+    if (!length(movimentos_brutos)) next
+    movimentos_por_ocorrencia[[length(movimentos_por_ocorrencia) + 1]] <- tibble::tibble(
+      data = vapply(movimentos_brutos, function(movimento) movimento$dataHora %||% NA_character_, character(1)),
+      codigo = vapply(movimentos_brutos, function(movimento) as.character(movimento$codigo %||% NA), character(1)),
+      descricao = vapply(movimentos_brutos, function(movimento) movimento$nome %||% NA_character_, character(1)),
+      grau = dados_ocorrencia$grau %||% NA_character_
     )
   }
-  movimentos <- if (length(por_hit)) {
-    m <- do.call(rbind, por_hit)
-    m <- m[!duplicated(m[, c("data", "codigo", "descricao", "grau")]), ]
-    m <- m[order(m$data, decreasing = TRUE), ]
-    rownames(m) <- NULL
-    tibble::as_tibble(m)
+  movimentos <- if (length(movimentos_por_ocorrencia)) {
+    movimentos_juntos <- do.call(rbind, movimentos_por_ocorrencia)
+    movimentos_juntos <- movimentos_juntos[!duplicated(movimentos_juntos[, c("data", "codigo", "descricao", "grau")]), ]
+    movimentos_juntos <- movimentos_juntos[order(movimentos_juntos$data, decreasing = TRUE), ]
+    rownames(movimentos_juntos) <- NULL
+    tibble::as_tibble(movimentos_juntos)
   } else tibble::tibble()
   list(dados = dados, movimentos = movimentos)
 }
@@ -150,75 +150,75 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
                               tribunal = NULL, data_inicio = NULL, data_fim = NULL,
                               itens = 50, max_paginas = 50, tentativas = 4,
                               progresso = FALSE) {
-  base <- .djen_base_url()
-  coletado <- list()
+  url_base <- .djen_base_url()
+  itens_coletados <- list()
   pagina <- 1
   repeat {
     if (pagina > max_paginas) break
-    q <- list(pagina = pagina, itensPorPagina = itens)
-    if (!is.null(numero)) q$numeroProcesso <- .so_digitos(numero)
-    if (!is.null(nome)) q$nomeParte <- nome
-    if (!is.null(oab)) q$numeroOab <- oab
-    if (!is.null(uf_oab)) q$ufOab <- uf_oab
-    if (!is.null(tribunal)) q$siglaTribunal <- tribunal
-    if (!is.null(data_inicio)) q$dataDisponibilizacaoInicio <- data_inicio
-    if (!is.null(data_fim)) q$dataDisponibilizacaoFim <- data_fim
-    resp <- httr2::request(base) |>
-      httr2::req_url_query(!!!q) |>
+    parametros <- list(pagina = pagina, itensPorPagina = itens)
+    if (!is.null(numero)) parametros$numeroProcesso <- .so_digitos(numero)
+    if (!is.null(nome)) parametros$nomeParte <- nome
+    if (!is.null(oab)) parametros$numeroOab <- oab
+    if (!is.null(uf_oab)) parametros$ufOab <- uf_oab
+    if (!is.null(tribunal)) parametros$siglaTribunal <- tribunal
+    if (!is.null(data_inicio)) parametros$dataDisponibilizacaoInicio <- data_inicio
+    if (!is.null(data_fim)) parametros$dataDisponibilizacaoFim <- data_fim
+    resposta <- httr2::request(url_base) |>
+      httr2::req_url_query(!!!parametros) |>
       httr2::req_headers(Accept = "application/json") |>
       httr2::req_retry(max_tries = tentativas,
-                       is_transient = function(resp) httr2::resp_status(resp) %in% c(429, 500, 502, 503, 504),
-                       backoff = function(i) min(2 ^ i, 30)) |>
-      httr2::req_error(is_error = function(resp) FALSE) |>
+                       is_transient = function(resposta) httr2::resp_status(resposta) %in% c(429, 500, 502, 503, 504),
+                       backoff = function(tentativa) min(2 ^ tentativa, 30)) |>
+      httr2::req_error(is_error = function(resposta) FALSE) |>
       httr2::req_perform()
-    if (httr2::resp_status(resp) != 200) {
+    if (httr2::resp_status(resposta) != 200) {
       if (pagina == 1) {
         warning(sprintf("DJEN HTTP %s. Confira params em comunica.pje.jus.br.",
-                        httr2::resp_status(resp)))
+                        httr2::resp_status(resposta)))
       }
       break
     }
-    js <- .resp_json_tolerante(resp)$json
-    itens_pg <- js$items %||% js$content %||% js$data %||% list()
-    if (!length(itens_pg)) break
-    coletado <- c(coletado, itens_pg)
+    json <- .resp_json_tolerante(resposta)$json
+    itens_da_pagina <- json$items %||% json$content %||% json$data %||% list()
+    if (!length(itens_da_pagina)) break
+    itens_coletados <- c(itens_coletados, itens_da_pagina)
     if (isTRUE(progresso)) {
       message(sprintf("DJEN pagina %d: %d itens (acumulado %d)",
-                      pagina, length(itens_pg), length(coletado)))
+                      pagina, length(itens_da_pagina), length(itens_coletados)))
     }
-    if (length(itens_pg) < itens) break
+    if (length(itens_da_pagina) < itens) break
     pagina <- pagina + 1
   }
-  if (!length(coletado)) return(tibble::tibble())
-  pega <- function(m, ...) {
-    for (k in c(...)) if (!is.null(m[[k]])) return(m[[k]])
+  if (!length(itens_coletados)) return(tibble::tibble())
+  primeiro_valor <- function(item, ...) {
+    for (chave in c(...)) if (!is.null(item[[chave]])) return(item[[chave]])
     NA_character_
   }
   # advogados: a comunicacao traz uma lista de destinatarioadvogados, cada um
   # com o advogado aninhado; junta os nomes numa string so.
-  advs <- function(m) {
-    lst <- m[["destinatarioadvogados"]]
-    if (is.null(lst) || !length(lst)) return(NA_character_)
-    nomes <- vapply(lst, function(a) {
-      adv <- a[["advogado"]] %||% a
-      as.character(adv[["nome"]] %||% NA_character_)
+  juntar_advogados <- function(item) {
+    lista_advogados <- item[["destinatarioadvogados"]]
+    if (is.null(lista_advogados) || !length(lista_advogados)) return(NA_character_)
+    nomes <- vapply(lista_advogados, function(destinatario) {
+      advogado <- destinatario[["advogado"]] %||% destinatario
+      as.character(advogado[["nome"]] %||% NA_character_)
     }, character(1))
     nomes <- nomes[!is.na(nomes) & nzchar(nomes)]
     if (!length(nomes)) NA_character_ else paste(unique(nomes), collapse = "; ")
   }
   tibble::tibble(
-    data = vapply(coletado, function(m) as.character(pega(m, "data_disponibilizacao", "dataDisponibilizacao")), character(1)),
-    tribunal = vapply(coletado, function(m) as.character(pega(m, "siglaTribunal", "sigla_tribunal")), character(1)),
-    numero = vapply(coletado, function(m) .formatar_cnj(as.character(pega(m, "numeroprocessocommascara", "numero_processo", "numeroProcesso"))), character(1)),
-    tipo = vapply(coletado, function(m) as.character(pega(m, "tipoComunicacao", "tipo_comunicacao")), character(1)),
-    documento = vapply(coletado, function(m) as.character(pega(m, "tipoDocumento")), character(1)),
-    classe = vapply(coletado, function(m) as.character(pega(m, "nomeClasse")), character(1)),
-    orgao = vapply(coletado, function(m) as.character(pega(m, "nomeOrgao", "nome_orgao")), character(1)),
-    advogados = vapply(coletado, advs, character(1)),
-    texto = vapply(coletado, function(m) as.character(pega(m, "texto")), character(1)),
-    link = vapply(coletado, function(m) as.character(pega(m, "link")), character(1)),
-    hash = vapply(coletado, function(m) as.character(pega(m, "hash")), character(1)),
-    id = vapply(coletado, function(m) as.character(pega(m, "id")), character(1))
+    data = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "data_disponibilizacao", "dataDisponibilizacao")), character(1)),
+    tribunal = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "siglaTribunal", "sigla_tribunal")), character(1)),
+    numero = vapply(itens_coletados, function(item) .formatar_cnj(as.character(primeiro_valor(item, "numeroprocessocommascara", "numero_processo", "numeroProcesso"))), character(1)),
+    tipo = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "tipoComunicacao", "tipo_comunicacao")), character(1)),
+    documento = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "tipoDocumento")), character(1)),
+    classe = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "nomeClasse")), character(1)),
+    orgao = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "nomeOrgao", "nome_orgao")), character(1)),
+    advogados = vapply(itens_coletados, juntar_advogados, character(1)),
+    texto = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "texto")), character(1)),
+    link = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "link")), character(1)),
+    hash = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "hash")), character(1)),
+    id = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "id")), character(1))
   )
 }
 
