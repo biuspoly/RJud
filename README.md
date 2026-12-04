@@ -74,6 +74,10 @@ Tres verbos fecham o ciclo — descobrir, acompanhar em lote e monitorar:
 procs <- buscar_por_parte(nome = "RAZAO SOCIAL LTDA")
 procs$numero
 
+# 1a) So' de um tribunal (filtro de "estado/justica"). uf_oab e' a UF da OAB do
+#     advogado, NAO o estado do processo -- para isso use `tribunal`.
+procs <- buscar_por_parte(nome = "RAZAO SOCIAL LTDA", tribunal = "TJPE")
+
 # 1b) Varrer o passado: janelas de 30 dias, de hoje ate' 2 anos atras
 procs <- buscar_por_parte(nome = "RAZAO SOCIAL LTDA",
                           data_inicio = Sys.Date() - 730, janela_dias = 30)

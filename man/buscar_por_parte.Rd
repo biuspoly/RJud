@@ -8,6 +8,7 @@ buscar_por_parte(
   nome = NULL,
   oab = NULL,
   uf_oab = NULL,
+  tribunal = NULL,
   data_inicio = NULL,
   data_fim = Sys.Date(),
   janela_dias = 30,
@@ -21,7 +22,10 @@ buscar_por_parte(
 \item{oab}{Numero da OAB do advogado (complemento/alternativa ao nome).}
 
 \item{uf_oab}{UF da OAB do advogado (vai junto com \code{oab}). NAO e' o estado do
-processo - para restringir o tribunal passe \code{tribunal = "TJPE"} (etc.) pelo \code{...}.}
+processo - para isso use \code{tribunal}.}
+
+\item{tribunal}{Restringe ao tribunal (sigla do DJEN, ex. \code{"TJPE"}, \code{"TRT6"}).
+E' o filtro de "estado/justica": sem ele, vem a parte de qualquer tribunal.}
 
 \item{data_inicio}{Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.}
 
@@ -31,7 +35,7 @@ processo - para restringir o tribunal passe \code{tribunal = "TJPE"} (etc.) pelo
 
 \item{pausa}{Segundos entre janelas (educado com o servidor).}
 
-\item{...}{Repassado a \code{djen_comunicacoes()} (ex. tribunal).}
+\item{...}{Repassado a \code{djen_comunicacoes()} (ex. itens, max_paginas).}
 }
 \value{
 Tibble com \code{numero}, \code{tribunal}, \code{comunicacoes} (quantas apareceram) e
