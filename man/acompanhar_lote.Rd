@@ -24,7 +24,7 @@ uma lista nomeada (por numero) de objetos \code{rjud_processo}.
 \description{
 Roda \code{acompanhar()} para cada numero. Por padrao devolve UMA tabela-resumo
 (uma linha por processo). Com \code{detalhado = TRUE}, devolve a lista dos objetos
-completos (um \code{rjud_processo} por numero, com \code{$movimentos} e \code{$comunicacoes}),
+completos (um \code{rjud_processo} por numero, com \verb{$movimentos} e \verb{$comunicacoes}),
 como se voce tivesse rodado \code{acompanhar()} em cada um.
 }
 \examples{

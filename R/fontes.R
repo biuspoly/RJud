@@ -132,7 +132,9 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
 #' Colunas devolvidas: data, tribunal, numero, tipo, documento, classe, orgao,
 #' advogados, texto (teor), link (PDF), hash (para a certidao) e id.
 #'
-#' @param numero,nome,oab,uf,tribunal Filtros (use pelo menos um).
+#' @param numero,nome,oab,tribunal Filtros (use pelo menos um).
+#' @param uf_oab UF da OAB do advogado (vai no filtro `ufOab`, junto com `oab`).
+#'   NAO e' o estado do processo - para filtrar o tribunal use `tribunal`.
 #' @param data_inicio,data_fim "YYYY-MM-DD" (opcional).
 #' @param itens,max_paginas Paginacao.
 #' @param tentativas Quantas vezes insistir em 429/5xx (padrao 4).
@@ -142,7 +144,7 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
 #' djen_comunicacoes(nome = "BANCO BRADESCO S A")
 #' }
 #' @export
-djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf = NULL,
+djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = NULL,
                               tribunal = NULL, data_inicio = NULL, data_fim = NULL,
                               itens = 50, max_paginas = 50, tentativas = 4) {
   base <- .djen_base_url()
@@ -154,7 +156,7 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf = NULL,
     if (!is.null(numero)) q$numeroProcesso <- .so_digitos(numero)
     if (!is.null(nome)) q$nomeParte <- nome
     if (!is.null(oab)) q$numeroOab <- oab
-    if (!is.null(uf)) q$ufOab <- uf
+    if (!is.null(uf_oab)) q$ufOab <- uf_oab
     if (!is.null(tribunal)) q$siglaTribunal <- tribunal
     if (!is.null(data_inicio)) q$dataDisponibilizacaoInicio <- data_inicio
     if (!is.null(data_fim)) q$dataDisponibilizacaoFim <- data_fim

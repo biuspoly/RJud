@@ -8,7 +8,7 @@ djen_comunicacoes(
   numero = NULL,
   nome = NULL,
   oab = NULL,
-  uf = NULL,
+  uf_oab = NULL,
   tribunal = NULL,
   data_inicio = NULL,
   data_fim = NULL,
@@ -18,7 +18,10 @@ djen_comunicacoes(
 )
 }
 \arguments{
-\item{numero, nome, oab, uf, tribunal}{Filtros (use pelo menos um).}
+\item{numero, nome, oab, tribunal}{Filtros (use pelo menos um).}
+
+\item{uf_oab}{UF da OAB do advogado (vai no filtro \code{ufOab}, junto com \code{oab}).
+NAO e' o estado do processo - para filtrar o tribunal use \code{tribunal}.}
 
 \item{data_inicio, data_fim}{"YYYY-MM-DD" (opcional).}
 

@@ -15,7 +15,9 @@
 #' DJEN devolve por padrao).
 #'
 #' @param nome Razao social da parte.
-#' @param oab,uf Alternativa/complemento por advogado.
+#' @param oab Numero da OAB do advogado (complemento/alternativa ao nome).
+#' @param uf_oab UF da OAB do advogado (vai junto com `oab`). NAO e' o estado do
+#'   processo - para restringir o tribunal passe `tribunal = "TJPE"` (etc.) pelo `...`.
 #' @param data_inicio Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.
 #' @param data_fim Data mais nova (padrao hoje).
 #' @param janela_dias Tamanho de cada janela de varredura (padrao 30).
@@ -28,20 +30,20 @@
 #' buscar_por_parte(nome = "BANCO BRADESCO S A")
 #' }
 #' @export
-buscar_por_parte <- function(nome = NULL, oab = NULL, uf = NULL,
+buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL,
                              data_inicio = NULL, data_fim = Sys.Date(), janela_dias = 30,
                              pausa = 0.5, ...) {
   if (is.null(nome) && is.null(oab)) stop("Informe nome (razao social) e/ou oab.")
 
   coletar <- list()
   if (is.null(data_inicio)) {
-    coletar[[1]] <- djen_comunicacoes(nome = nome, oab = oab, uf = uf, ...)
+    coletar[[1]] <- djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab, ...)
   } else {
     data_fim <- as.Date(data_fim); data_inicio <- as.Date(data_inicio)
     fim <- data_fim
     while (fim >= data_inicio) {
       ini <- max(data_inicio, fim - (janela_dias - 1))
-      com <- tryCatch(djen_comunicacoes(nome = nome, oab = oab, uf = uf,
+      com <- tryCatch(djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab,
                                         data_inicio = as.character(ini),
                                         data_fim = as.character(fim), ...),
                       error = function(e) NULL)

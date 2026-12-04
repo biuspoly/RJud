@@ -7,7 +7,7 @@
 buscar_por_parte(
   nome = NULL,
   oab = NULL,
-  uf = NULL,
+  uf_oab = NULL,
   data_inicio = NULL,
   data_fim = Sys.Date(),
   janela_dias = 30,
@@ -18,7 +18,10 @@ buscar_por_parte(
 \arguments{
 \item{nome}{Razao social da parte.}
 
-\item{oab, uf}{Alternativa/complemento por advogado.}
+\item{oab}{Numero da OAB do advogado (complemento/alternativa ao nome).}
+
+\item{uf_oab}{UF da OAB do advogado (vai junto com \code{oab}). NAO e' o estado do
+processo - para restringir o tribunal passe \code{tribunal = "TJPE"} (etc.) pelo \code{...}.}
 
 \item{data_inicio}{Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.}
 
