@@ -75,6 +75,45 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = 
   )
 }
 
+#' Afunila: processos em que TODAS as partes aparecem
+#'
+#' Roda `buscar_por_parte()` para cada nome e cruza os numeros (intersecao): so'
+#' devolve o processo em que TODAS as partes informadas apareceram no periodo.
+#' Serve para desambiguar homonimo (ex.: a empresa + um socio).
+#'
+#' O DJEN busca uma parte por vez; aqui o cruzamento depende de as partes terem
+#' tido comunicacao na MESMA janela varrida -- para alcancar processo antigo,
+#' passe `data_inicio` (repassado a `buscar_por_parte()`).
+#'
+#' @param nomes Vetor de razoes sociais/partes (pelo menos duas).
+#' @param tribunal Restringe ao tribunal (ex. `"TJPE"`); repassado a `buscar_por_parte()`.
+#' @param ... Repassado a `buscar_por_parte()` (`data_inicio`, `janela_dias`, `oab`, `uf_oab`...).
+#' @return Tibble no mesmo formato de `buscar_por_parte()`, so' com os numeros
+#'   comuns a todas as partes (`comunicacoes` soma as das partes).
+#' @examples
+#' \donttest{
+#' buscar_por_partes(c("FOCO ALUGUEL DE CARROS", "NOME DO SOCIO"), tribunal = "TJPE")
+#' }
+#' @export
+buscar_por_partes <- function(nomes, tribunal = NULL, ...) {
+  nomes <- unique(nomes[!is.na(nomes) & nzchar(nomes)])
+  if (length(nomes) < 2) stop("Informe pelo menos duas partes para afunilar.")
+  achados <- lapply(nomes, function(nm) buscar_por_parte(nome = nm, tribunal = tribunal, ...))
+  comuns <- Reduce(intersect, lapply(achados, function(x) x$numero))
+  vazio <- tibble::tibble(numero = character(0), tribunal = character(0),
+                          comunicacoes = integer(0), ultima_data = character(0))
+  if (!length(comuns)) return(vazio)
+  todos <- do.call(rbind, achados)
+  todos <- todos[todos$numero %in% comuns, ]
+  nums <- unique(todos$numero)
+  tibble::tibble(
+    numero = nums,
+    tribunal = unname(vapply(nums, function(n) todos$tribunal[todos$numero == n][1], character(1))),
+    comunicacoes = unname(vapply(nums, function(n) sum(todos$comunicacoes[todos$numero == n]), integer(1))),
+    ultima_data = unname(vapply(nums, function(n) max(todos$ultima_data[todos$numero == n], na.rm = TRUE), character(1)))
+  )
+}
+
 #' Acompanha uma lista de processos de uma vez
 #'
 #' Roda `acompanhar()` para cada numero. Por padrao devolve UMA tabela-resumo
