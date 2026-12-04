@@ -7,6 +7,7 @@
 buscar_por_parte(
   nome = NULL,
   oab = NULL,
+  advogado = NULL,
   uf_oab = NULL,
   tribunal = NULL,
   data_inicio = NULL,
@@ -21,6 +22,9 @@ buscar_por_parte(
 \item{nome}{Razao social da parte.}
 
 \item{oab}{Numero da OAB do advogado (complemento/alternativa ao nome).}
+
+\item{advogado}{Nome do advogado. Util quando a parte e' intimada pelo advogado
+e nao aparece por nome (e' pelo NOME do advogado, nao pela OAB).}
 
 \item{uf_oab}{UF da OAB do advogado (vai junto com \code{oab}). NAO e' o estado do
 processo - para isso use \code{tribunal}.}

@@ -16,6 +16,8 @@
 #'
 #' @param nome Razao social da parte.
 #' @param oab Numero da OAB do advogado (complemento/alternativa ao nome).
+#' @param advogado Nome do advogado. Util quando a parte e' intimada pelo advogado
+#'   e nao aparece por nome (e' pelo NOME do advogado, nao pela OAB).
 #' @param uf_oab UF da OAB do advogado (vai junto com `oab`). NAO e' o estado do
 #'   processo - para isso use `tribunal`.
 #' @param tribunal Restringe ao tribunal (sigla do DJEN, ex. `"TJPE"`, `"TRT6"`).
@@ -34,25 +36,28 @@
 #' buscar_por_parte(nome = "BANCO BRADESCO S A")
 #' }
 #' @export
-buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = NULL,
-                             data_inicio = NULL, data_fim = Sys.Date(), janela_dias = 30,
-                             pausa = 0.5, progresso = TRUE, ...) {
-  if (is.null(nome) && is.null(oab)) stop("Informe nome (razao social) e/ou oab.")
+buscar_por_parte <- function(nome = NULL, oab = NULL, advogado = NULL, uf_oab = NULL,
+                             tribunal = NULL, data_inicio = NULL, data_fim = Sys.Date(),
+                             janela_dias = 30, pausa = 0.5, progresso = TRUE, ...) {
+  if (is.null(nome) && is.null(oab) && is.null(advogado)) {
+    stop("Informe nome (razao social), oab e/ou advogado.")
+  }
 
   comunicacoes_coletadas <- list()
   if (is.null(data_inicio)) {
-    comunicacoes_coletadas[[1]] <- djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab,
-                                                     tribunal = tribunal, ...)
+    comunicacoes_coletadas[[1]] <- djen_comunicacoes(nome = nome, oab = oab, advogado = advogado,
+                                                     uf_oab = uf_oab, tribunal = tribunal, ...)
   } else {
     data_fim <- as.Date(data_fim); data_inicio <- as.Date(data_inicio)
     total_janelas <- as.integer(ceiling((as.numeric(data_fim - data_inicio) + 1) / janela_dias))
-    termo_busca <- nome %||% oab
+    termo_busca <- nome %||% advogado %||% oab
     fim_janela <- data_fim; n_janela <- 0L
     while (fim_janela >= data_inicio) {
       inicio_janela <- max(data_inicio, fim_janela - (janela_dias - 1))
       n_janela <- n_janela + 1L
       comunicacoes_janela <- tryCatch(
-        djen_comunicacoes(nome = nome, oab = oab, uf_oab = uf_oab, tribunal = tribunal,
+        djen_comunicacoes(nome = nome, oab = oab, advogado = advogado, uf_oab = uf_oab,
+                          tribunal = tribunal,
                           data_inicio = as.character(inicio_janela),
                           data_fim = as.character(fim_janela), ...),
         error = function(e) NULL)
@@ -89,50 +94,66 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, uf_oab = NULL, tribunal = 
   )
 }
 
-#' Busca por varias partes de uma vez (afunila ou junta)
+#' Busca por varios criterios de uma vez (afunila ou junta)
 #'
-#' Roda `buscar_por_parte()` para cada nome e combina os numeros. Com
-#' `todas = TRUE` (padrao) AFUNILA: so' devolve o processo em que TODAS as partes
-#' apareceram (intersecao) -- serve para desambiguar homonimo (ex.: a empresa + um
-#' socio). Com `todas = FALSE` JUNTA: devolve o processo de QUALQUER uma das partes
-#' (uniao) -- serve para cobrir grafias/abreviacoes diferentes da mesma parte.
+#' Roda `buscar_por_parte()` para cada nome de parte e/ou nome de advogado e
+#' combina os numeros. Com `todas = TRUE` (padrao) AFUNILA: so' devolve o processo
+#' em que TODOS os criterios apareceram (intersecao) -- serve para desambiguar
+#' homonimo (ex.: a empresa + um socio) ou cruzar uma parte com o advogado da outra.
+#' Com `todas = FALSE` JUNTA: devolve o processo de QUALQUER um dos criterios
+#' (uniao) -- serve para cobrir grafias diferentes.
 #'
-#' O DJEN busca uma parte por vez; com `todas = TRUE` o cruzamento depende de as
-#' partes terem tido comunicacao na MESMA janela varrida -- para alcancar processo
-#' antigo, passe `data_inicio` (repassado a `buscar_por_parte()`).
+#' O DJEN busca um criterio por vez; com `todas = TRUE` o cruzamento depende de os
+#' criterios terem tido comunicacao na MESMA janela varrida -- para alcancar
+#' processo antigo, passe `data_inicio` (repassado a `buscar_por_parte()`).
 #'
-#' @param nomes Vetor de razoes sociais/partes (pelo menos duas).
+#' @param nomes Vetor de razoes sociais/partes (buscadas por `nome`).
+#' @param advogados Vetor de nomes de advogado (buscados por `advogado`). Junto com
+#'   `nomes`, precisa haver pelo menos dois criterios no total.
 #' @param tribunal Restringe ao tribunal (ex. `"TJPE"`); repassado a `buscar_por_parte()`.
-#' @param todas Se `TRUE` (padrao), so' processos onde TODAS as partes aparecem
-#'   (afunila/intersecao); se `FALSE`, junta os de qualquer uma (uniao).
-#' @param progresso Se `TRUE` (padrao), mostra o andamento (parte atual + a
-#'   varredura de cada uma).
+#' @param todas Se `TRUE` (padrao), so' processos onde TODOS os criterios aparecem
+#'   (afunila/intersecao); se `FALSE`, junta os de qualquer um (uniao).
+#' @param progresso Se `TRUE` (padrao), mostra o andamento (criterio atual + a
+#'   varredura de cada um).
 #' @param ... Repassado a `buscar_por_parte()` (`data_inicio`, `janela_dias`, `oab`, `uf_oab`...).
 #' @return Tibble no mesmo formato de `buscar_por_parte()` (`comunicacoes` soma as
-#'   das partes).
+#'   dos criterios).
 #' @examples
 #' \donttest{
-#' # afunila: so' onde as duas aparecem
+#' # afunila duas partes: so' onde as duas aparecem
 #' buscar_por_partes(c("FOCO ALUGUEL DE CARROS", "NOME DO SOCIO"), tribunal = "TJPE")
+#' # parte + advogado: so' onde a parte E o advogado aparecem
+#' buscar_por_partes(nomes = "FOCO ALUGUEL DE CARROS", advogados = "NOME DO ADVOGADO")
 #' # junta: grafias diferentes da mesma parte
 #' buscar_por_partes(c("FOCO ALUGUEL", "FOCO ALUGUEL DE CARROS"), todas = FALSE)
 #' }
 #' @export
-buscar_por_partes <- function(nomes, tribunal = NULL, todas = TRUE, progresso = TRUE, ...) {
+buscar_por_partes <- function(nomes = NULL, advogados = NULL, tribunal = NULL,
+                              todas = TRUE, progresso = TRUE, ...) {
   nomes <- unique(nomes[!is.na(nomes) & nzchar(nomes)])
-  if (length(nomes) < 2) stop("Informe pelo menos duas partes.")
-  achados_por_parte <- vector("list", length(nomes))
-  for (indice in seq_along(nomes)) {
-    .passo(progresso, indice, length(nomes), sprintf('parte "%s"', substr(nomes[indice], 1, 40)))
-    achados_por_parte[[indice]] <- buscar_por_parte(nome = nomes[indice], tribunal = tribunal,
-                                                    progresso = progresso, ...)
+  advogados <- unique(advogados[!is.na(advogados) & nzchar(advogados)])
+  total_criterios <- length(nomes) + length(advogados)
+  if (total_criterios < 2) stop("Informe pelo menos dois criterios (em nomes e/ou advogados).")
+  achados_por_criterio <- vector("list", total_criterios)
+  indice <- 0L
+  for (nome_parte in nomes) {
+    indice <- indice + 1L
+    .passo(progresso, indice, total_criterios, sprintf('parte "%s"', substr(nome_parte, 1, 40)))
+    achados_por_criterio[[indice]] <- buscar_por_parte(nome = nome_parte, tribunal = tribunal,
+                                                       progresso = progresso, ...)
   }
-  numeros_por_parte <- lapply(achados_por_parte, function(achado) achado$numero)
-  numeros_comuns <- if (todas) Reduce(intersect, numeros_por_parte) else Reduce(union, numeros_por_parte)
+  for (nome_advogado in advogados) {
+    indice <- indice + 1L
+    .passo(progresso, indice, total_criterios, sprintf('advogado "%s"', substr(nome_advogado, 1, 40)))
+    achados_por_criterio[[indice]] <- buscar_por_parte(advogado = nome_advogado, tribunal = tribunal,
+                                                       progresso = progresso, ...)
+  }
+  numeros_por_criterio <- lapply(achados_por_criterio, function(achado) achado$numero)
+  numeros_comuns <- if (todas) Reduce(intersect, numeros_por_criterio) else Reduce(union, numeros_por_criterio)
   tabela_vazia <- tibble::tibble(numero = character(0), tribunal = character(0),
                                  comunicacoes = integer(0), ultima_data = character(0))
   if (!length(numeros_comuns)) return(tabela_vazia)
-  achados_juntos <- do.call(rbind, achados_por_parte)
+  achados_juntos <- do.call(rbind, achados_por_criterio)
   achados_juntos <- achados_juntos[achados_juntos$numero %in% numeros_comuns, ]
   numeros_unicos <- unique(achados_juntos$numero)
   tibble::tibble(

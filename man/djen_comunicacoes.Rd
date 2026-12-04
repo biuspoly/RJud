@@ -9,6 +9,7 @@ djen_comunicacoes(
   nome = NULL,
   oab = NULL,
   uf_oab = NULL,
+  advogado = NULL,
   tribunal = NULL,
   data_inicio = NULL,
   data_fim = NULL,
@@ -23,6 +24,9 @@ djen_comunicacoes(
 
 \item{uf_oab}{UF da OAB do advogado (vai no filtro \code{ufOab}, junto com \code{oab}).
 NAO e' o estado do processo - para filtrar o tribunal use \code{tribunal}.}
+
+\item{advogado}{Nome do advogado (filtro \code{nomeAdvogado}). Util quando a parte
+e' intimada pelo advogado e nao aparece por nome; aqui e' pelo NOME, nao OAB.}
 
 \item{data_inicio, data_fim}{"YYYY-MM-DD" (opcional).}
 

@@ -2,43 +2,56 @@
 % Please edit documentation in R/lote.R
 \name{buscar_por_partes}
 \alias{buscar_por_partes}
-\title{Busca por varias partes de uma vez (afunila ou junta)}
+\title{Busca por varios criterios de uma vez (afunila ou junta)}
 \usage{
-buscar_por_partes(nomes, tribunal = NULL, todas = TRUE, progresso = TRUE, ...)
+buscar_por_partes(
+  nomes = NULL,
+  advogados = NULL,
+  tribunal = NULL,
+  todas = TRUE,
+  progresso = TRUE,
+  ...
+)
 }
 \arguments{
-\item{nomes}{Vetor de razoes sociais/partes (pelo menos duas).}
+\item{nomes}{Vetor de razoes sociais/partes (buscadas por \code{nome}).}
+
+\item{advogados}{Vetor de nomes de advogado (buscados por \code{advogado}). Junto com
+\code{nomes}, precisa haver pelo menos dois criterios no total.}
 
 \item{tribunal}{Restringe ao tribunal (ex. \code{"TJPE"}); repassado a \code{buscar_por_parte()}.}
 
-\item{todas}{Se \code{TRUE} (padrao), so' processos onde TODAS as partes aparecem
-(afunila/intersecao); se \code{FALSE}, junta os de qualquer uma (uniao).}
+\item{todas}{Se \code{TRUE} (padrao), so' processos onde TODOS os criterios aparecem
+(afunila/intersecao); se \code{FALSE}, junta os de qualquer um (uniao).}
 
-\item{progresso}{Se \code{TRUE} (padrao), mostra o andamento (parte atual + a
-varredura de cada uma).}
+\item{progresso}{Se \code{TRUE} (padrao), mostra o andamento (criterio atual + a
+varredura de cada um).}
 
 \item{...}{Repassado a \code{buscar_por_parte()} (\code{data_inicio}, \code{janela_dias}, \code{oab}, \code{uf_oab}...).}
 }
 \value{
 Tibble no mesmo formato de \code{buscar_por_parte()} (\code{comunicacoes} soma as
-das partes).
+dos criterios).
 }
 \description{
-Roda \code{buscar_por_parte()} para cada nome e combina os numeros. Com
-\code{todas = TRUE} (padrao) AFUNILA: so' devolve o processo em que TODAS as partes
-apareceram (intersecao) -- serve para desambiguar homonimo (ex.: a empresa + um
-socio). Com \code{todas = FALSE} JUNTA: devolve o processo de QUALQUER uma das partes
-(uniao) -- serve para cobrir grafias/abreviacoes diferentes da mesma parte.
+Roda \code{buscar_por_parte()} para cada nome de parte e/ou nome de advogado e
+combina os numeros. Com \code{todas = TRUE} (padrao) AFUNILA: so' devolve o processo
+em que TODOS os criterios apareceram (intersecao) -- serve para desambiguar
+homonimo (ex.: a empresa + um socio) ou cruzar uma parte com o advogado da outra.
+Com \code{todas = FALSE} JUNTA: devolve o processo de QUALQUER um dos criterios
+(uniao) -- serve para cobrir grafias diferentes.
 }
 \details{
-O DJEN busca uma parte por vez; com \code{todas = TRUE} o cruzamento depende de as
-partes terem tido comunicacao na MESMA janela varrida -- para alcancar processo
-antigo, passe \code{data_inicio} (repassado a \code{buscar_por_parte()}).
+O DJEN busca um criterio por vez; com \code{todas = TRUE} o cruzamento depende de os
+criterios terem tido comunicacao na MESMA janela varrida -- para alcancar
+processo antigo, passe \code{data_inicio} (repassado a \code{buscar_por_parte()}).
 }
 \examples{
 \donttest{
-# afunila: so' onde as duas aparecem
+# afunila duas partes: so' onde as duas aparecem
 buscar_por_partes(c("FOCO ALUGUEL DE CARROS", "NOME DO SOCIO"), tribunal = "TJPE")
+# parte + advogado: so' onde a parte E o advogado aparecem
+buscar_por_partes(nomes = "FOCO ALUGUEL DE CARROS", advogados = "NOME DO ADVOGADO")
 # junta: grafias diferentes da mesma parte
 buscar_por_partes(c("FOCO ALUGUEL", "FOCO ALUGUEL DE CARROS"), todas = FALSE)
 }

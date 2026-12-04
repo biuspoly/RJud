@@ -133,6 +133,8 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
 #' advogados, texto (teor), link (PDF), hash (para a certidao) e id.
 #'
 #' @param numero,nome,oab,tribunal Filtros (use pelo menos um).
+#' @param advogado Nome do advogado (filtro `nomeAdvogado`). Util quando a parte
+#'   e' intimada pelo advogado e nao aparece por nome; aqui e' pelo NOME, nao OAB.
 #' @param uf_oab UF da OAB do advogado (vai no filtro `ufOab`, junto com `oab`).
 #'   NAO e' o estado do processo - para filtrar o tribunal use `tribunal`.
 #' @param data_inicio,data_fim "YYYY-MM-DD" (opcional).
@@ -147,9 +149,9 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
 #' }
 #' @export
 djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = NULL,
-                              tribunal = NULL, data_inicio = NULL, data_fim = NULL,
-                              itens = 50, max_paginas = 50, tentativas = 4,
-                              progresso = FALSE) {
+                              advogado = NULL, tribunal = NULL, data_inicio = NULL,
+                              data_fim = NULL, itens = 50, max_paginas = 50,
+                              tentativas = 4, progresso = FALSE) {
   url_base <- .djen_base_url()
   itens_coletados <- list()
   pagina <- 1
@@ -160,6 +162,7 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     if (!is.null(nome)) parametros$nomeParte <- nome
     if (!is.null(oab)) parametros$numeroOab <- oab
     if (!is.null(uf_oab)) parametros$ufOab <- uf_oab
+    if (!is.null(advogado)) parametros$nomeAdvogado <- advogado
     if (!is.null(tribunal)) parametros$siglaTribunal <- tribunal
     if (!is.null(data_inicio)) parametros$dataDisponibilizacaoInicio <- data_inicio
     if (!is.null(data_fim)) parametros$dataDisponibilizacaoFim <- data_fim

@@ -83,11 +83,17 @@ procs <- buscar_por_parte(nome = "RAZAO SOCIAL LTDA",
                           data_inicio = Sys.Date() - 730, janela_dias = 30)
 procs           # numero, tribunal, comunicacoes (quantas), ultima_data
 
-# 1c) Varias partes de uma vez. Aceita os mesmos ... de buscar_por_parte
-#     (tribunal, data_inicio, janela_dias...).
-#  - todas = TRUE (padrao): AFUNILA, so' onde TODAS aparecem (empresa + socio)
+# 1c) Por ADVOGADO (nome, nao OAB). Util quando a parte e' intimada pelo advogado
+#     e nao aparece por nome.
+procs <- buscar_por_parte(advogado = "NOME DO ADVOGADO", data_inicio = Sys.Date() - 730)
+
+# 1d) Varios criterios de uma vez (partes e/ou advogados). Mesmos ... de
+#     buscar_por_parte (tribunal, data_inicio, janela_dias...).
+#  - todas = TRUE (padrao): AFUNILA, so' onde TODOS aparecem (empresa + socio)
 procs <- buscar_por_partes(c("RAZAO SOCIAL LTDA", "NOME DO SOCIO"), tribunal = "TJPE")
-#  - todas = FALSE: JUNTA, qualquer uma das partes (grafias diferentes da mesma)
+#  - parte + advogado: so' onde a parte E o advogado aparecem
+procs <- buscar_por_partes(nomes = "RAZAO SOCIAL LTDA", advogados = "NOME DO ADVOGADO")
+#  - todas = FALSE: JUNTA, qualquer um (grafias diferentes da mesma)
 procs <- buscar_por_partes(c("RAZAO SOCIAL", "RAZAO SOCIAL LTDA"), todas = FALSE)
 
 # 2) Acompanhar todos de uma vez -> uma tabela-resumo (1 linha por processo)
