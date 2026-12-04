@@ -47,7 +47,8 @@ da decisao e o link do PDF - nao os autos.
 }
 \details{
 Colunas devolvidas: data, tribunal, numero, tipo, documento, classe, orgao,
-advogados, texto (teor), link (PDF), hash (para a certidao) e id.
+advogados (nome + OAB, ex. "FULANO (OAB SP 405141)"), texto (teor), link (PDF),
+hash (para a certidao) e id.
 }
 \examples{
 \donttest{

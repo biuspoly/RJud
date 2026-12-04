@@ -130,7 +130,8 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
 #' da decisao e o link do PDF - nao os autos.
 #'
 #' Colunas devolvidas: data, tribunal, numero, tipo, documento, classe, orgao,
-#' advogados, texto (teor), link (PDF), hash (para a certidao) e id.
+#' advogados (nome + OAB, ex. "FULANO (OAB SP 405141)"), texto (teor), link (PDF),
+#' hash (para a certidao) e id.
 #'
 #' @param numero,nome,oab,tribunal Filtros (use pelo menos um).
 #' @param advogado Nome do advogado (filtro `nomeAdvogado`). Util quando a parte
@@ -197,17 +198,22 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     for (chave in c(...)) if (!is.null(item[[chave]])) return(item[[chave]])
     NA_character_
   }
-  # advogados: a comunicacao traz uma lista de destinatarioadvogados, cada um
-  # com o advogado aninhado; junta os nomes numa string so.
+  # advogados: a comunicacao traz uma lista de destinatarioadvogados, cada um com
+  # o advogado aninhado (nome + numero_oab + uf_oab). Junta "NOME (OAB UF NUMERO)"
+  # numa string so' -- a OAB vem do proprio DJEN, nao precisa de outra consulta.
   juntar_advogados <- function(item) {
     lista_advogados <- item[["destinatarioadvogados"]]
     if (is.null(lista_advogados) || !length(lista_advogados)) return(NA_character_)
-    nomes <- vapply(lista_advogados, function(destinatario) {
+    rotulos <- vapply(lista_advogados, function(destinatario) {
       advogado <- destinatario[["advogado"]] %||% destinatario
-      as.character(advogado[["nome"]] %||% NA_character_)
+      nome <- as.character(advogado[["nome"]] %||% NA_character_)
+      if (is.na(nome) || !nzchar(nome)) return(NA_character_)
+      numero_oab <- as.character(advogado[["numero_oab"]] %||% "")
+      uf_oab <- as.character(advogado[["uf_oab"]] %||% "")
+      if (nzchar(numero_oab)) sprintf("%s (OAB %s %s)", nome, uf_oab, numero_oab) else nome
     }, character(1))
-    nomes <- nomes[!is.na(nomes) & nzchar(nomes)]
-    if (!length(nomes)) NA_character_ else paste(unique(nomes), collapse = "; ")
+    rotulos <- rotulos[!is.na(rotulos) & nzchar(rotulos)]
+    if (!length(rotulos)) NA_character_ else paste(unique(rotulos), collapse = "; ")
   }
   tibble::tibble(
     data = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "data_disponibilizacao", "dataDisponibilizacao")), character(1)),

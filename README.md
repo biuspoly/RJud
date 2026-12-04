@@ -43,8 +43,9 @@ library(RJud)
 p <- acompanhar("0000000-00.0000.8.17.0000")
 p                      # resumo no console (print method)
 p$movimentos           # linha do tempo unificada (DataJud + DJEN)
-p$comunicacoes         # comunicacoes do DJEN: data, tipo, orgao, advogados,
-                       # texto (teor), link (PDF), hash (certidao)
+p$comunicacoes         # comunicacoes do DJEN: data, tipo, orgao, advogados
+                       # (nome + OAB, ex. "FULANO (OAB SP 405141)"), texto (teor),
+                       # link (PDF), hash (certidao)
 
 # Atalho: so a linha do tempo
 movimentacoes("0000000-00.0000.8.17.0000")
