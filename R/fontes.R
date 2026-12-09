@@ -123,13 +123,53 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
   list(dados = dados, movimentos = movimentos)
 }
 
+#' Classifica o tipo de ato de uma comunicacao (sentenca, despacho, decisao...)
+#'
+#' Heuristica, nao um rotulo limpo da API: o DJEN nao diz "isto e' uma sentenca".
+#' Olha primeiro o campo `documento` (o rotulo que o proprio tribunal deu, mais
+#' confiavel) e, so' onde ele for generico ("Intimacao (Outros)"), cai pro teor.
+#' A primeira regra que casar vence, da mais forte pra mais fraca -- entao num
+#' texto que cite "sentenca" e "despacho", vale Sentenca. Devolve um destes:
+#' "Acordao", "Sentenca", "Decisao", "Despacho", "Edital" ou "Outros".
+#' Acerta a maioria; nao e' 100% (um texto pode citar "sentenca" sem ser a
+#' sentenca).
+#'
+#' @param documento Vetor do campo `documento` (tipoDocumento) do DJEN.
+#' @param texto Vetor do teor (`texto`) da comunicacao.
+#' @return Vetor de rotulos, do mesmo tamanho da entrada.
+#' @examples
+#' classificar_decisao("Despacho_Intimacao_Intimacao (Outros)", "Vistos. Defiro...")
+#' @export
+classificar_decisao <- function(documento, texto) {
+  doc <- ifelse(is.na(documento), "", documento)
+  txt <- ifelse(is.na(texto), "", texto)
+  rotulos <- c("Acórdão", "Sentença", "Decisão", "Despacho", "Edital")
+  padroes <- c("ac[oó]rd[aã]o|ementa[: ]",
+               "senten[cç]a|julgo procedente|julgo improcedente|homologo",
+               "decis[aã]o|defiro|indefiro|concedo|tutela|liminar",
+               "despacho",
+               "edital")
+  resultado <- rep("Outros", length(txt))
+  ja_classificado <- rep(FALSE, length(txt))
+  # 1a passada pelo `documento`; 2a pelo teor, so' onde o documento nao resolveu.
+  for (fonte in list(doc, txt)) {
+    for (i in seq_along(rotulos)) {
+      casa <- !ja_classificado & grepl(padroes[i], fonte, ignore.case = TRUE)
+      resultado[casa] <- rotulos[i]
+      ja_classificado[casa] <- TRUE
+    }
+  }
+  resultado
+}
+
 #' Comunicacoes de um processo/parte no DJEN (Comunica)
 #'
 #' Fonte publica e nacional. Busca por numero do processo, nome da parte (razao
 #' social), OAB. Traz as comunicacoes (intimacoes/citacoes) COM o texto inteiro
 #' da decisao e o link do PDF - nao os autos.
 #'
-#' Colunas devolvidas: data, tribunal, numero, tipo, documento, classe, orgao,
+#' Colunas devolvidas: data, tribunal, numero, tipo, documento, decisao
+#' (classificacao heuristica do ato, ver `classificar_decisao`), classe, orgao,
 #' advogados (nome + OAB, ex. "FULANO (OAB SP 405141)"), texto (teor), link (PDF),
 #' hash (para a certidao) e id.
 #'
@@ -215,7 +255,7 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     rotulos <- rotulos[!is.na(rotulos) & nzchar(rotulos)]
     if (!length(rotulos)) NA_character_ else paste(unique(rotulos), collapse = "; ")
   }
-  tibble::tibble(
+  tabela <- tibble::tibble(
     data = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "data_disponibilizacao", "dataDisponibilizacao")), character(1)),
     tribunal = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "siglaTribunal", "sigla_tribunal")), character(1)),
     numero = vapply(itens_coletados, function(item) .formatar_cnj(as.character(primeiro_valor(item, "numeroprocessocommascara", "numero_processo", "numeroProcesso"))), character(1)),
@@ -229,6 +269,9 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     hash = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "hash")), character(1)),
     id = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "id")), character(1))
   )
+  tabela$decisao <- classificar_decisao(tabela$documento, tabela$texto)
+  tabela[, c("data", "tribunal", "numero", "tipo", "documento", "decisao",
+             "classe", "orgao", "advogados", "texto", "link", "hash", "id")]
 }
 
 #' Baixa a certidao (PDF oficial) de uma comunicacao do DJEN

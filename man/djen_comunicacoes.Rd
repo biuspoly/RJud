@@ -46,7 +46,8 @@ social), OAB. Traz as comunicacoes (intimacoes/citacoes) COM o texto inteiro
 da decisao e o link do PDF - nao os autos.
 }
 \details{
-Colunas devolvidas: data, tribunal, numero, tipo, documento, classe, orgao,
+Colunas devolvidas: data, tribunal, numero, tipo, documento, decisao
+(classificacao heuristica do ato, ver \code{classificar_decisao}), classe, orgao,
 advogados (nome + OAB, ex. "FULANO (OAB SP 405141)"), texto (teor), link (PDF),
 hash (para a certidao) e id.
 }
