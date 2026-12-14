@@ -1,6 +1,6 @@
 Package: RJud
 Title: Acompanhamento de Processos Judiciais por Fontes Públicas
-Version: 0.4.0
+Version: 0.5.0
 Authors@R: person("Marlon", "Amaral", email = "marlonsouzapro@outlook.com", role = c("aut", "cre"))
 Description: Acompanha a tramitação de processos judiciais brasileiros usando
     apenas fontes públicas e oficiais, sem certificado e sem autenticação em

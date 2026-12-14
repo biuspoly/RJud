@@ -38,7 +38,11 @@ e' intimada pelo advogado e nao aparece por nome; aqui e' pelo NOME, nao OAB.}
 util para nome generico que pagina muito; fica quieto dentro da varredura).}
 }
 \value{
-Uma tibble de comunicacoes.
+Uma tibble de comunicacoes. Se o DJEN recusou alguma pagina (HTTP
+diferente de 200, depois das novas tentativas), a tibble traz so' o que veio
+antes e o atributo \code{attr(x, "falha")} diz onde parou; sem falha, o atributo
+nao existe. Se parou em \code{max_paginas} com a ultima pagina cheia (o DJEN
+provavelmente tinha mais), \code{attr(x, "limite_paginas")} traz o limite.
 }
 \description{
 Fonte publica e nacional. Busca por numero do processo, nome da parte (razao

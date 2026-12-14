@@ -10,7 +10,7 @@
 #' datajud_apikey_publica()
 #' @export
 datajud_apikey_publica <- function() {
-  "cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw=="
+  "TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw=="
 }
 
 #' Chave da API do DataJud em uso (env var > default publico)
@@ -75,6 +75,12 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
                      backoff = function(tentativa) min(2 ^ tentativa, 30)) |>
     httr2::req_error(is_error = function(resposta) FALSE) |>
     httr2::req_perform()
+  if (httr2::resp_status(resposta) == 401) {
+    stop(paste0("DataJud HTTP 401: a chave foi recusada (o CNJ troca a chave publica de ",
+                "tempos em tempos). A vigente fica em ",
+                "https://datajud-wiki.cnj.jus.br/api-publica/acesso ; use-a com ",
+                "Sys.setenv(DATAJUD_APIKEY = \"...\") ou atualize o RJud."), call. = FALSE)
+  }
   if (httr2::resp_status(resposta) != 200) {
     stop(sprintf("DataJud HTTP %s: %s", httr2::resp_status(resposta),
                  substr(httr2::resp_body_string(resposta), 1, 200)))
@@ -143,10 +149,11 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
 classificar_decisao <- function(documento, texto) {
   doc <- ifelse(is.na(documento), "", documento)
   txt <- ifelse(is.na(texto), "", texto)
-  rotulos <- c("Acórdão", "Sentença", "Decisão", "Despacho", "Edital")
-  padroes <- c("ac[oó]rd[aã]o|ementa[: ]",
-               "senten[cç]a|julgo procedente|julgo improcedente|homologo",
-               "decis[aã]o|defiro|indefiro|concedo|tutela|liminar",
+  # Acentos como escape Unicode: o CRAN exige codigo R so' em ASCII.
+  rotulos <- c("Ac\u00f3rd\u00e3o", "Senten\u00e7a", "Decis\u00e3o", "Despacho", "Edital")
+  padroes <- c("ac[o\u00f3]rd[a\u00e3]o|ementa[: ]",
+               "senten[c\u00e7]a|julgo procedente|julgo improcedente|homologo",
+               "decis[a\u00e3]o|defiro|indefiro|concedo|tutela|liminar",
                "despacho",
                "edital")
   resultado <- rep("Outros", length(txt))
@@ -183,7 +190,11 @@ classificar_decisao <- function(documento, texto) {
 #' @param tentativas Quantas vezes insistir em 429/5xx (padrao 4).
 #' @param progresso Se `TRUE`, mostra uma mensagem por pagina (padrao `FALSE` --
 #'   util para nome generico que pagina muito; fica quieto dentro da varredura).
-#' @return Uma tibble de comunicacoes.
+#' @return Uma tibble de comunicacoes. Se o DJEN recusou alguma pagina (HTTP
+#'   diferente de 200, depois das novas tentativas), a tibble traz so' o que veio
+#'   antes e o atributo `attr(x, "falha")` diz onde parou; sem falha, o atributo
+#'   nao existe. Se parou em `max_paginas` com a ultima pagina cheia (o DJEN
+#'   provavelmente tinha mais), `attr(x, "limite_paginas")` traz o limite.
 #' @examples
 #' \donttest{
 #' djen_comunicacoes(nome = "BANCO BRADESCO S A")
@@ -195,9 +206,14 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
                               tentativas = 4, progresso = FALSE) {
   url_base <- .djen_base_url()
   itens_coletados <- list()
+  falha <- NULL
+  parou_no_limite <- FALSE
   pagina <- 1
   repeat {
-    if (pagina > max_paginas) break
+    if (pagina > max_paginas) {
+      parou_no_limite <- TRUE
+      break
+    }
     parametros <- list(pagina = pagina, itensPorPagina = itens)
     if (!is.null(numero)) parametros$numeroProcesso <- .so_digitos(numero)
     if (!is.null(nome)) parametros$nomeParte <- nome
@@ -220,6 +236,7 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
         warning(sprintf("DJEN HTTP %s. Confira params em comunica.pje.jus.br.",
                         httr2::resp_status(resposta)))
       }
+      falha <- sprintf("DJEN HTTP %s na pagina %d", httr2::resp_status(resposta), pagina)
       break
     }
     json <- .resp_json_tolerante(resposta)$json
@@ -233,7 +250,11 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     if (length(itens_da_pagina) < itens) break
     pagina <- pagina + 1
   }
-  if (!length(itens_coletados)) return(tibble::tibble())
+  if (!length(itens_coletados)) {
+    tabela_vazia <- tibble::tibble()
+    attr(tabela_vazia, "falha") <- falha
+    return(tabela_vazia)
+  }
   primeiro_valor <- function(item, ...) {
     for (chave in c(...)) if (!is.null(item[[chave]])) return(item[[chave]])
     NA_character_
@@ -270,8 +291,11 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     id = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "id")), character(1))
   )
   tabela$decisao <- classificar_decisao(tabela$documento, tabela$texto)
-  tabela[, c("data", "tribunal", "numero", "tipo", "documento", "decisao",
-             "classe", "orgao", "advogados", "texto", "link", "hash", "id")]
+  tabela <- tabela[, c("data", "tribunal", "numero", "tipo", "documento", "decisao",
+                       "classe", "orgao", "advogados", "texto", "link", "hash", "id")]
+  attr(tabela, "falha") <- falha
+  if (parou_no_limite) attr(tabela, "limite_paginas") <- max_paginas
+  tabela
 }
 
 #' Baixa a certidao (PDF oficial) de uma comunicacao do DJEN

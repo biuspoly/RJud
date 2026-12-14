@@ -15,6 +15,7 @@ buscar_por_parte(
   janela_dias = 30,
   pausa = 0.5,
   progresso = TRUE,
+  pasta = NULL,
   ...
 )
 }
@@ -34,7 +35,8 @@ E' o filtro de "estado/justica": sem ele, vem a parte de qualquer tribunal.}
 
 \item{data_inicio}{Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.}
 
-\item{data_fim}{Data mais nova (padrao hoje).}
+\item{data_fim}{Data mais nova (padrao hoje). Na retomada, se nao for
+informada, vale a gravada na \code{pasta} (a busca de ontem continua a mesma hoje).}
 
 \item{janela_dias}{Tamanho de cada janela de varredura (padrao 30).}
 
@@ -43,11 +45,17 @@ E' o filtro de "estado/justica": sem ele, vem a parte de qualquer tribunal.}
 \item{progresso}{Se \code{TRUE} (padrao), mostra o andamento da varredura (uma
 mensagem por janela). So' aparece quando ha' varredura (\code{data_inicio}).}
 
+\item{pasta}{Pasta onde gravar cada janela, para retomar (padrao \code{NULL}, sem
+gravar). So' vale com \code{data_inicio}. A pasta guarda os parametros da busca:
+usada com outra busca (outro nome, tribunal, periodo...), da' erro em vez de
+misturar. Para recomecar do zero, apague a pasta.}
+
 \item{...}{Repassado a \code{djen_comunicacoes()} (ex. itens, max_paginas).}
 }
 \value{
 Tibble com \code{numero}, \code{tribunal}, \code{comunicacoes} (quantas apareceram) e
-\code{ultima_data}, um processo por linha.
+\code{ultima_data}, um processo por linha. Com janela que falhou,
+\code{attr(x, "janelas_com_falha")} lista quais.
 }
 \description{
 Busca as comunicacoes no nome da parte (razao social), OAB/UF, e devolve a
@@ -60,9 +68,20 @@ processo antigo, passe \code{data_inicio} (data mais velha): a funcao varre o
 intervalo de \code{data_fim} ate' \code{data_inicio} em JANELAS de \code{janela_dias},
 somando o que achar. Sem \code{data_inicio}, faz uma unica consulta (so' o que o
 DJEN devolve por padrao).
+
+Janela que falha (o DJEN recusou ou caiu, mesmo depois das novas tentativas)
+nao vira "0 comunicacoes": sai um aviso com as janelas que faltaram, e elas
+ficam em \code{attr(x, "janelas_com_falha")}. Com \code{pasta}, cada janela completa e'
+gravada em disco assim que chega; rodar de novo com a mesma \code{pasta} le as
+gravadas e busca so' as que faltaram (a varredura longa que cai no meio nao
+recomeca do zero).
 }
 \examples{
 \donttest{
 buscar_por_parte(nome = "BANCO BRADESCO S A")
+# varredura longa que pode ser retomada
+buscar_por_parte(nome = "BANCO BRADESCO S A", tribunal = "TJPE",
+                 data_inicio = Sys.Date() - 1, janela_dias = 1,
+                 pasta = file.path(tempdir(), "busca_bradesco"))
 }
 }

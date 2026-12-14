@@ -10,6 +10,7 @@ buscar_por_partes(
   tribunal = NULL,
   todas = TRUE,
   progresso = TRUE,
+  pasta = NULL,
   ...
 )
 }
@@ -26,6 +27,9 @@ buscar_por_partes(
 
 \item{progresso}{Se \code{TRUE} (padrao), mostra o andamento (criterio atual + a
 varredura de cada um).}
+
+\item{pasta}{Pasta para retomar (ver \code{buscar_por_parte()}); cada criterio grava
+na sua subpasta (\verb{parte_<nome>} ou \verb{advogado_<nome>}). Padrao \code{NULL}, sem gravar.}
 
 \item{...}{Repassado a \code{buscar_por_parte()} (\code{data_inicio}, \code{janela_dias}, \code{oab}, \code{uf_oab}...).}
 }

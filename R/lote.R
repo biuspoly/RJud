@@ -14,6 +14,13 @@
 #' somando o que achar. Sem `data_inicio`, faz uma unica consulta (so' o que o
 #' DJEN devolve por padrao).
 #'
+#' Janela que falha (o DJEN recusou ou caiu, mesmo depois das novas tentativas)
+#' nao vira "0 comunicacoes": sai um aviso com as janelas que faltaram, e elas
+#' ficam em `attr(x, "janelas_com_falha")`. Com `pasta`, cada janela completa e'
+#' gravada em disco assim que chega; rodar de novo com a mesma `pasta` le as
+#' gravadas e busca so' as que faltaram (a varredura longa que cai no meio nao
+#' recomeca do zero).
+#'
 #' @param nome Razao social da parte.
 #' @param oab Numero da OAB do advogado (complemento/alternativa ao nome).
 #' @param advogado Nome do advogado. Util quando a parte e' intimada pelo advogado
@@ -23,56 +30,136 @@
 #' @param tribunal Restringe ao tribunal (sigla do DJEN, ex. `"TJPE"`, `"TRT6"`).
 #'   E' o filtro de "estado/justica": sem ele, vem a parte de qualquer tribunal.
 #' @param data_inicio Data mais velha a varrer ("YYYY-MM-DD" ou Date). NULL = consulta unica.
-#' @param data_fim Data mais nova (padrao hoje).
+#' @param data_fim Data mais nova (padrao hoje). Na retomada, se nao for
+#'   informada, vale a gravada na `pasta` (a busca de ontem continua a mesma hoje).
 #' @param janela_dias Tamanho de cada janela de varredura (padrao 30).
 #' @param pausa Segundos entre janelas (educado com o servidor).
 #' @param progresso Se `TRUE` (padrao), mostra o andamento da varredura (uma
 #'   mensagem por janela). So' aparece quando ha' varredura (`data_inicio`).
+#' @param pasta Pasta onde gravar cada janela, para retomar (padrao `NULL`, sem
+#'   gravar). So' vale com `data_inicio`. A pasta guarda os parametros da busca:
+#'   usada com outra busca (outro nome, tribunal, periodo...), da' erro em vez de
+#'   misturar. Para recomecar do zero, apague a pasta.
 #' @param ... Repassado a `djen_comunicacoes()` (ex. itens, max_paginas).
 #' @return Tibble com `numero`, `tribunal`, `comunicacoes` (quantas apareceram) e
-#'   `ultima_data`, um processo por linha.
+#'   `ultima_data`, um processo por linha. Com janela que falhou,
+#'   `attr(x, "janelas_com_falha")` lista quais.
 #' @examples
 #' \donttest{
 #' buscar_por_parte(nome = "BANCO BRADESCO S A")
+#' # varredura longa que pode ser retomada
+#' buscar_por_parte(nome = "BANCO BRADESCO S A", tribunal = "TJPE",
+#'                  data_inicio = Sys.Date() - 1, janela_dias = 1,
+#'                  pasta = file.path(tempdir(), "busca_bradesco"))
 #' }
 #' @export
 buscar_por_parte <- function(nome = NULL, oab = NULL, advogado = NULL, uf_oab = NULL,
                              tribunal = NULL, data_inicio = NULL, data_fim = Sys.Date(),
-                             janela_dias = 30, pausa = 0.5, progresso = TRUE, ...) {
+                             janela_dias = 30, pausa = 0.5, progresso = TRUE,
+                             pasta = NULL, ...) {
   if (is.null(nome) && is.null(oab) && is.null(advogado)) {
     stop("Informe nome (razao social), oab e/ou advogado.")
   }
+  # missing() deixa de valer depois que data_fim recebe outro valor: guardar antes.
+  data_fim_informada <- !missing(data_fim)
 
   comunicacoes_coletadas <- list()
+  janelas_com_falha <- character(0)
+  janelas_no_limite <- character(0)
   if (is.null(data_inicio)) {
-    comunicacoes_coletadas[[1]] <- djen_comunicacoes(nome = nome, oab = oab, advogado = advogado,
-                                                     uf_oab = uf_oab, tribunal = tribunal, ...)
+    if (!is.null(pasta)) warning("`pasta` so' vale com `data_inicio` (varredura); ignorada.")
+    comunicacoes_unica <- djen_comunicacoes(nome = nome, oab = oab, advogado = advogado,
+                                            uf_oab = uf_oab, tribunal = tribunal, ...)
+    if (!is.null(attr(comunicacoes_unica, "falha"))) {
+      janelas_com_falha <- sprintf("consulta unica (%s)", attr(comunicacoes_unica, "falha"))
+    }
+    if (!is.null(attr(comunicacoes_unica, "limite_paginas"))) janelas_no_limite <- "consulta unica"
+    comunicacoes_coletadas[[1]] <- comunicacoes_unica
   } else {
-    data_fim <- as.Date(data_fim); data_inicio <- as.Date(data_inicio)
+    data_inicio <- as.Date(data_inicio)
+    data_fim <- as.Date(data_fim)
+    if (!is.null(pasta)) {
+      extras <- list(...)
+      parametros_da_busca <- list(nome = nome, oab = oab, advogado = advogado, uf_oab = uf_oab,
+                                  tribunal = tribunal, data_inicio = as.character(data_inicio),
+                                  janela_dias = as.numeric(janela_dias),
+                                  itens = as.numeric(extras$itens %||% 50),
+                                  max_paginas = as.numeric(extras$max_paginas %||% 50))
+      data_fim <- .preparar_pasta_da_busca(pasta, parametros_da_busca, data_fim,
+                                           data_fim_informada = data_fim_informada)
+    }
     total_janelas <- as.integer(ceiling((as.numeric(data_fim - data_inicio) + 1) / janela_dias))
     termo_busca <- nome %||% advogado %||% oab
-    fim_janela <- data_fim; n_janela <- 0L
+    fim_janela <- data_fim
+    n_janela <- 0L
     while (fim_janela >= data_inicio) {
       inicio_janela <- max(data_inicio, fim_janela - (janela_dias - 1))
       n_janela <- n_janela + 1L
-      comunicacoes_janela <- tryCatch(
-        djen_comunicacoes(nome = nome, oab = oab, advogado = advogado, uf_oab = uf_oab,
-                          tribunal = tribunal,
-                          data_inicio = as.character(inicio_janela),
-                          data_fim = as.character(fim_janela), ...),
-        error = function(e) NULL)
-      qtd_comunicacoes <- if (!is.null(comunicacoes_janela)) nrow(comunicacoes_janela) else 0L
+      arquivo_janela <- if (is.null(pasta)) NULL else
+        file.path(pasta, sprintf("janela_%s_%s.rds", inicio_janela, fim_janela))
+      comunicacoes_gravadas <- .ler_janela_gravada(arquivo_janela)
+
+      if (!is.null(comunicacoes_gravadas)) {
+        comunicacoes_janela <- comunicacoes_gravadas
+        situacao <- sprintf("%d comunicacoes (ja gravada)", nrow(comunicacoes_janela))
+      } else {
+        comunicacoes_janela <- tryCatch(
+          djen_comunicacoes(nome = nome, oab = oab, advogado = advogado, uf_oab = uf_oab,
+                            tribunal = tribunal,
+                            data_inicio = as.character(inicio_janela),
+                            data_fim = as.character(fim_janela), ...),
+          error = function(e) structure(tibble::tibble(), falha = conditionMessage(e)))
+        motivo_falha <- attr(comunicacoes_janela, "falha")
+        if (is.null(motivo_falha)) {
+          .gravar_janela(comunicacoes_janela, arquivo_janela)
+          situacao <- sprintf("%d comunicacoes", nrow(comunicacoes_janela))
+        } else {
+          janelas_com_falha <- c(janelas_com_falha,
+                                 sprintf("%s..%s (%s)", inicio_janela, fim_janela, motivo_falha))
+          situacao <- sprintf("FALHOU (%s)", motivo_falha)
+        }
+        if (inicio_janela > data_inicio && pausa > 0) Sys.sleep(pausa)
+      }
+
+      if (!is.null(attr(comunicacoes_janela, "limite_paginas"))) {
+        janelas_no_limite <- c(janelas_no_limite, sprintf("%s..%s", inicio_janela, fim_janela))
+        situacao <- paste(situacao, "-- NO LIMITE de paginas")
+      }
       .passo(progresso, n_janela, total_janelas,
-             sprintf('"%s" %s..%s: %d comunicacoes', substr(termo_busca, 1, 40),
-                     inicio_janela, fim_janela, qtd_comunicacoes))
-      if (!is.null(comunicacoes_janela) && nrow(comunicacoes_janela)) {
+             sprintf('"%s" %s..%s: %s', substr(termo_busca, 1, 40),
+                     inicio_janela, fim_janela, situacao))
+      if (nrow(comunicacoes_janela)) {
         comunicacoes_coletadas[[length(comunicacoes_coletadas) + 1]] <- comunicacoes_janela
       }
       fim_janela <- inicio_janela - 1
-      if (fim_janela >= data_inicio && pausa > 0) Sys.sleep(pausa)
     }
   }
 
+  processos <- .resumir_por_processo(comunicacoes_coletadas)
+  if (length(janelas_com_falha)) {
+    como_completar <- if (is.null(pasta)) {
+      "Use `pasta` para poder buscar so' as que faltaram."
+    } else {
+      "Rode de novo com a mesma `pasta`: so' as que faltaram serao buscadas."
+    }
+    warning(sprintf("%d janela(s) falharam e o resultado esta' INCOMPLETO: %s. %s",
+                    length(janelas_com_falha), paste(janelas_com_falha, collapse = "; "),
+                    como_completar), call. = FALSE)
+    attr(processos, "janelas_com_falha") <- janelas_com_falha
+  }
+  if (length(janelas_no_limite)) {
+    warning(sprintf(paste0("%d janela(s) pararam no limite de paginas do DJEN e devem ter mais ",
+                           "comunicacoes: %s. Use `janela_dias` menor ou `max_paginas` maior ",
+                           "(com `pasta`, numa pasta nova)."),
+                    length(janelas_no_limite), paste(janelas_no_limite, collapse = "; ")),
+            call. = FALSE)
+    attr(processos, "janelas_no_limite") <- janelas_no_limite
+  }
+  processos
+}
+
+# Um processo por linha, a partir das comunicacoes de todas as janelas.
+.resumir_por_processo <- function(comunicacoes_coletadas) {
   comunicacoes_coletadas <- comunicacoes_coletadas[
     vapply(comunicacoes_coletadas, function(tabela) !is.null(tabela) && nrow(tabela) > 0, logical(1))]
   if (!length(comunicacoes_coletadas)) {
@@ -92,6 +179,59 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, advogado = NULL, uf_oab = 
       substr(max(datas_do_processo, na.rm = TRUE), 1, 10)
     }, character(1))
   )
+}
+
+# Cria a pasta da busca ou confere que ela e' desta mesma busca. Devolve o
+# data_fim a usar: o gravado, quando o chamador nao informou outro (senao a
+# busca retomada noutro dia ganharia outro "hoje" e outras janelas).
+.preparar_pasta_da_busca <- function(pasta, parametros_da_busca, data_fim, data_fim_informada) {
+  arquivo_busca <- file.path(pasta, "busca.rds")
+  if (!file.exists(arquivo_busca)) {
+    if (!dir.exists(pasta)) dir.create(pasta, recursive = TRUE)
+    busca_nova <- c(parametros_da_busca, list(data_fim = as.character(data_fim)))
+    .gravar_rds_inteiro(busca_nova, arquivo_busca)
+    return(data_fim)
+  }
+  busca_gravada <- readRDS(arquivo_busca)
+  nomes_parametros <- names(parametros_da_busca)
+  diferentes <- nomes_parametros[!vapply(nomes_parametros, function(nome_parametro) {
+    identical(parametros_da_busca[[nome_parametro]], busca_gravada[[nome_parametro]])
+  }, logical(1))]
+  if (data_fim_informada && !identical(as.character(data_fim), busca_gravada$data_fim)) {
+    diferentes <- c(diferentes, "data_fim")
+  }
+  if (length(diferentes)) {
+    stop(sprintf(paste0("A pasta \"%s\" e' de outra busca (difere em: %s). ",
+                        "Use outra pasta, ou apague esta para recomecar."),
+                 pasta, paste(diferentes, collapse = ", ")), call. = FALSE)
+  }
+  as.Date(busca_gravada$data_fim)
+}
+
+# Le a janela gravada; arquivo ausente ou ilegivel = NULL (a janela e' buscada de novo).
+.ler_janela_gravada <- function(arquivo_janela) {
+  if (is.null(arquivo_janela) || !file.exists(arquivo_janela)) return(NULL)
+  tryCatch(readRDS(arquivo_janela), error = function(e) {
+    unlink(arquivo_janela)
+    NULL
+  })
+}
+
+.gravar_janela <- function(comunicacoes_janela, arquivo_janela) {
+  if (is.null(arquivo_janela)) return(invisible(NULL))
+  .gravar_rds_inteiro(comunicacoes_janela, arquivo_janela)
+}
+
+# Grava num temporario e so' depois da' o nome final: queda no meio da gravacao
+# nao deixa arquivo cortado com o nome que a retomada le.
+.gravar_rds_inteiro <- function(objeto, arquivo) {
+  arquivo_temporario <- paste0(arquivo, ".tmp")
+  saveRDS(objeto, arquivo_temporario)
+  if (!file.rename(arquivo_temporario, arquivo)) {
+    unlink(arquivo_temporario)
+    stop(sprintf("Nao consegui gravar \"%s\".", arquivo))
+  }
+  invisible(arquivo)
 }
 
 #' Busca por varios criterios de uma vez (afunila ou junta)
@@ -115,6 +255,8 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, advogado = NULL, uf_oab = 
 #'   (afunila/intersecao); se `FALSE`, junta os de qualquer um (uniao).
 #' @param progresso Se `TRUE` (padrao), mostra o andamento (criterio atual + a
 #'   varredura de cada um).
+#' @param pasta Pasta para retomar (ver `buscar_por_parte()`); cada criterio grava
+#'   na sua subpasta (`parte_<nome>` ou `advogado_<nome>`). Padrao `NULL`, sem gravar.
 #' @param ... Repassado a `buscar_por_parte()` (`data_inicio`, `janela_dias`, `oab`, `uf_oab`...).
 #' @return Tibble no mesmo formato de `buscar_por_parte()` (`comunicacoes` soma as
 #'   dos criterios).
@@ -129,7 +271,7 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, advogado = NULL, uf_oab = 
 #' }
 #' @export
 buscar_por_partes <- function(nomes = NULL, advogados = NULL, tribunal = NULL,
-                              todas = TRUE, progresso = TRUE, ...) {
+                              todas = TRUE, progresso = TRUE, pasta = NULL, ...) {
   nomes <- unique(nomes[!is.na(nomes) & nzchar(nomes)])
   advogados <- unique(advogados[!is.na(advogados) & nzchar(advogados)])
   total_criterios <- length(nomes) + length(advogados)
@@ -139,14 +281,20 @@ buscar_por_partes <- function(nomes = NULL, advogados = NULL, tribunal = NULL,
   for (nome_parte in nomes) {
     indice <- indice + 1L
     .passo(progresso, indice, total_criterios, sprintf('parte "%s"', substr(nome_parte, 1, 40)))
+    pasta_criterio <- if (is.null(pasta)) NULL else
+      file.path(pasta, paste0("parte_", .nome_arquivo_seguro(nome_parte)))
     achados_por_criterio[[indice]] <- buscar_por_parte(nome = nome_parte, tribunal = tribunal,
-                                                       progresso = progresso, ...)
+                                                       progresso = progresso,
+                                                       pasta = pasta_criterio, ...)
   }
   for (nome_advogado in advogados) {
     indice <- indice + 1L
     .passo(progresso, indice, total_criterios, sprintf('advogado "%s"', substr(nome_advogado, 1, 40)))
+    pasta_criterio <- if (is.null(pasta)) NULL else
+      file.path(pasta, paste0("advogado_", .nome_arquivo_seguro(nome_advogado)))
     achados_por_criterio[[indice]] <- buscar_por_parte(advogado = nome_advogado, tribunal = tribunal,
-                                                       progresso = progresso, ...)
+                                                       progresso = progresso,
+                                                       pasta = pasta_criterio, ...)
   }
   numeros_por_criterio <- lapply(achados_por_criterio, function(achado) achado$numero)
   numeros_comuns <- if (todas) Reduce(intersect, numeros_por_criterio) else Reduce(union, numeros_por_criterio)

@@ -84,6 +84,11 @@ procs <- buscar_por_parte(nome = "RAZAO SOCIAL LTDA",
                           data_inicio = Sys.Date() - 730, janela_dias = 30)
 procs           # numero, tribunal, comunicacoes (quantas), ultima_data
 
+# 1b') Varredura longa que pode cair no meio: com `pasta`, cada janela completa
+#      vai para o disco. Rodar de novo com a mesma pasta busca so' as que faltaram.
+procs <- buscar_por_parte(nome = "RAZAO SOCIAL LTDA", data_inicio = Sys.Date() - 730,
+                          janela_dias = 30, pasta = "busca_razao_social")
+
 # 1c) Por ADVOGADO (nome, nao OAB). Util quando a parte e' intimada pelo advogado
 #     e nao aparece por nome.
 procs <- buscar_por_parte(advogado = "NOME DO ADVOGADO", data_inicio = Sys.Date() - 730)
@@ -119,6 +124,14 @@ novidades <- monitorar(procs$numero, arquivo = "estado.rds")
 > periodo**. Sem `data_inicio`, `buscar_por_parte()` faz uma consulta unica (so o
 > recente). Com `data_inicio`, varre de `data_fim` ate' `data_inicio` em janelas
 > de `janela_dias`, somando o que achar — e' assim que processo antigo aparece.
+
+> Resultado incompleto nunca passa calado: janela que o DJEN recusou (mesmo
+> depois das novas tentativas) sai num aviso e em `attr(procs, "janelas_com_falha")`;
+> janela que parou no limite de paginas (`max_paginas` × `itens`, padrao 2500
+> comunicacoes) sai noutro aviso e em `attr(procs, "janelas_no_limite")` — use
+> `janela_dias` menor para nome com muita comunicacao. Com `pasta`, a busca
+> retomada noutro dia continua a mesma (vale o `data_fim` gravado), e a pasta de
+> outra busca e' recusada em vez de misturar.
 
 > Progresso: as funcoes que iteram (`buscar_por_parte`, `buscar_por_partes`,
 > `acompanhar_lote`, `baixar_decisoes`, `monitorar`) mostram o andamento no
