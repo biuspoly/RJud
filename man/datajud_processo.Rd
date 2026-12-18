@@ -9,7 +9,8 @@ datajud_processo(numero, apikey = datajud_apikey(), tentativas = 4)
 \arguments{
 \item{numero}{Numero CNJ do processo.}
 
-\item{apikey}{Chave da API (padrao: a publica).}
+\item{apikey}{Chave da API. Sem informar, usa \code{\link[=datajud_apikey]{datajud_apikey()}} e se
+atualiza sozinha quando o CNJ troca a chave; informada, e' usada como veio.}
 
 \item{tentativas}{Quantas vezes insistir em 429/5xx (padrao 4).}
 }
@@ -25,6 +26,10 @@ espera crescente, porque a API publica costuma estrangular (HTTP 429).
 \details{
 Quando o mesmo numero existe em mais de um grau/instancia, junta os
 movimentos de todos (cada um com sua coluna \code{grau}), deduplicados.
+
+Quando o DataJud recusa a chave (HTTP 401) e \code{apikey} nao foi informada, le
+a chave vigente na wiki do CNJ, tenta de novo e, se ela funcionar, passa a
+usa-la e a guarda para as proximas sessoes (ver \code{\link[=datajud_apikey_atualizar]{datajud_apikey_atualizar()}}).
 }
 \examples{
 \donttest{

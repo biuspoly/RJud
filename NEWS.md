@@ -1,3 +1,17 @@
+# RJud 0.6.0
+
+* A chave do DataJud se atualiza sozinha: quando o DataJud recusa a chave em
+  uso (HTTP 401), `datajud_processo()` (e com ele `acompanhar()` e os lotes) le
+  a chave vigente na wiki do CNJ, tenta de novo e, se ela funcionar, passa a
+  usa-la e a guarda em `tools::R_user_dir("RJud", "cache")` para as proximas
+  sessoes. Num lote, a wiki e' lida uma vez so'.
+* Nova `datajud_apikey_atualizar()`, para ler a chave na wiki quando quiser.
+* `datajud_apikey()` resolve na ordem: `DATAJUD_APIKEY`, a chave lida na wiki
+  (na sessao ou guardada), a embutida. Uma `DATAJUD_APIKEY` que o DataJud
+  recusa e' deixada de lado na sessao, com aviso para apaga-la.
+* `apikey` informada a mao em `datajud_processo()` continua sendo usada como
+  veio, sem procurar outra.
+
 # RJud 0.5.0
 
 * `buscar_por_parte()` e `buscar_por_partes()` ganham `pasta`: cada janela da

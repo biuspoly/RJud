@@ -143,20 +143,29 @@ novidades <- monitorar(procs$numero, arquivo = "estado.rds")
 
 ## Chave e endpoints (se mudarem)
 
-A chave do DataJud e as URLs **nao ficam chumbadas**: resolvem por variavel de
-ambiente, com fallback para o padrao embutido.
+**A chave do DataJud se atualiza sozinha.** O CNJ a troca de tempos em tempos
+e publica a vigente na [wiki](https://datajud-wiki.cnj.jus.br/api-publica/acesso).
+Quando o DataJud recusa a chave em uso, o RJud le a nova na wiki, tenta de novo
+e, se ela funcionar, guarda na pasta de cache do usuario
+(`tools::R_user_dir("RJud", "cache")`), para as proximas sessoes ja' sairem com
+ela. Nao precisa atualizar o pacote nem mexer em nada.
 
 ```r
-# se o CNJ trocar a chave publica:
+datajud_apikey()             # mostra a chave em uso
+datajud_apikey_atualizar()   # le a vigente na wiki agora (normalmente nao precisa)
+
+# se quiser fixar uma chave a mao:
 Sys.setenv(DATAJUD_APIKEY = "NOVA_CHAVE")     # ou no ~/.Renviron
 # se um endpoint mudar:
 Sys.setenv(DATAJUD_BASE_URL = "https://...")
 Sys.setenv(DJEN_BASE_URL   = "https://...")
-
-datajud_apikey()        # mostra a chave em uso (env var > default)
+Sys.setenv(DATAJUD_WIKI_URL = "https://...")
 ```
 
-Precedencia: `DATAJUD_APIKEY` (env) -> `datajud_apikey_publica()` (default).
+Precedencia: `DATAJUD_APIKEY` (env) -> a lida na wiki (na sessao ou guardada)
+-> `datajud_apikey_publica()` (a embutida). Uma `DATAJUD_APIKEY` que o DataJud
+recusar e' deixada de lado com um aviso. Passar `apikey = ` direto em
+`datajud_processo()` usa a chave como veio, sem procurar outra.
 Para `datajud`/`djen` nao ha credenciamento nem certificado.
 
 ## Arquivos

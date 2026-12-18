@@ -10,7 +10,8 @@ datajud_apikey_publica()
 A chave pública, uma string.
 }
 \description{
-A mesma para todos; divulgada na wiki. Pode mudar - confira a wiki se falhar.
+A mesma para todos; divulgada na wiki do CNJ. Quando o CNJ a troca, o RJud
+le a nova na wiki sozinho (ver \code{\link[=datajud_apikey]{datajud_apikey()}}).
 }
 \examples{
 datajud_apikey_publica()

@@ -2,7 +2,7 @@
 % Please edit documentation in R/fontes.R
 \name{datajud_apikey}
 \alias{datajud_apikey}
-\title{Chave da API do DataJud em uso (env var > default publico)}
+\title{Chave da API do DataJud em uso}
 \usage{
 datajud_apikey()
 }
@@ -10,10 +10,14 @@ datajud_apikey()
 A chave em uso, uma string.
 }
 \description{
-Resolve na ordem: variavel de ambiente \code{DATAJUD_APIKEY}, senao a chave
-publica embutida. Se o CNJ trocar a chave, basta
-\code{Sys.setenv(DATAJUD_APIKEY = "nova")} (ou definir no .Renviron) - sem editar
-o pacote.
+Resolve na ordem: variavel de ambiente \code{DATAJUD_APIKEY}; a chave lida na
+wiki do CNJ nesta sessao ou guardada numa sessao anterior (ver
+\code{\link[=datajud_apikey_atualizar]{datajud_apikey_atualizar()}}); a chave publica embutida no pacote.
+}
+\details{
+Nao e' preciso fazer nada quando o CNJ troca a chave: se o DataJud recusar
+a chave em uso, \code{\link[=datajud_processo]{datajud_processo()}} le a vigente na wiki, tenta de novo e,
+se ela funcionar, guarda para as proximas sessoes.
 }
 \examples{
 datajud_apikey()

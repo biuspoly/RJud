@@ -4,7 +4,8 @@
 
 #' Chave publica da API do DataJud (CNJ)
 #'
-#' A mesma para todos; divulgada na wiki. Pode mudar - confira a wiki se falhar.
+#' A mesma para todos; divulgada na wiki do CNJ. Quando o CNJ a troca, o RJud
+#' le a nova na wiki sozinho (ver [datajud_apikey()]).
 #' @return A chave pública, uma string.
 #' @examples
 #' datajud_apikey_publica()
@@ -13,18 +14,175 @@ datajud_apikey_publica <- function() {
   "TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw=="
 }
 
-#' Chave da API do DataJud em uso (env var > default publico)
+#' Chave da API do DataJud em uso
 #'
-#' Resolve na ordem: variavel de ambiente `DATAJUD_APIKEY`, senao a chave
-#' publica embutida. Se o CNJ trocar a chave, basta
-#' `Sys.setenv(DATAJUD_APIKEY = "nova")` (ou definir no .Renviron) - sem editar
-#' o pacote.
+#' Resolve na ordem: variavel de ambiente `DATAJUD_APIKEY`; a chave lida na
+#' wiki do CNJ nesta sessao ou guardada numa sessao anterior (ver
+#' [datajud_apikey_atualizar()]); a chave publica embutida no pacote.
+#'
+#' Nao e' preciso fazer nada quando o CNJ troca a chave: se o DataJud recusar
+#' a chave em uso, [datajud_processo()] le a vigente na wiki, tenta de novo e,
+#' se ela funcionar, guarda para as proximas sessoes.
 #' @return A chave em uso, uma string.
 #' @examples
 #' datajud_apikey()
 #' @export
 datajud_apikey <- function() {
-  Sys.getenv("DATAJUD_APIKEY", unset = datajud_apikey_publica())
+  chave_do_ambiente <- Sys.getenv("DATAJUD_APIKEY")
+  # A da variavel que o DataJud ja' recusou nesta sessao fica de lado.
+  if (nzchar(chave_do_ambiente) && !identical(chave_do_ambiente, .rjud_estado$ambiente_recusado)) {
+    return(chave_do_ambiente)
+  }
+  if (!is.null(.rjud_estado$chave)) return(.rjud_estado$chave)
+  chave_guardada <- .ler_chave_guardada()
+  if (!is.null(chave_guardada)) {
+    .rjud_estado$chave <- chave_guardada
+    return(chave_guardada)
+  }
+  datajud_apikey_publica()
+}
+
+#' Le na wiki do CNJ a chave vigente do DataJud
+#'
+#' O CNJ publica a chave publica do DataJud em
+#' <https://datajud-wiki.cnj.jus.br/api-publica/acesso> e a troca de tempos em
+#' tempos. Esta funcao le a pagina, confere o formato da chave e passa a usa-la
+#' nesta sessao. Com `gravar = TRUE`, guarda tambem na pasta de cache do
+#' usuario (`tools::R_user_dir("RJud", "cache")`), para as proximas sessoes.
+#'
+#' Normalmente nao e' preciso chamar: [datajud_processo()] faz isso sozinho
+#' quando o DataJud recusa a chave em uso.
+#' @param gravar Guardar a chave na pasta de cache do usuario (padrao `TRUE`).
+#' @return A chave lida, invisivel.
+#' @examples
+#' \donttest{
+#' datajud_apikey_atualizar(gravar = FALSE)
+#' }
+#' @export
+datajud_apikey_atualizar <- function(gravar = TRUE) {
+  chave <- .chave_da_pagina(.baixar_pagina_da_wiki())
+  .rjud_estado$chave <- chave
+  .rjud_estado$chave_da_wiki <- chave
+  .rjud_estado$wiki_lida_em <- Sys.time()
+  if (gravar) .guardar_chave(chave)
+  invisible(chave)
+}
+
+# Estado da sessao: a chave em uso, a ultima lida na wiki e quando.
+.rjud_estado <- new.env(parent = emptyenv())
+
+.datajud_wiki_url <- function() {
+  Sys.getenv("DATAJUD_WIKI_URL", unset = "https://datajud-wiki.cnj.jus.br/api-publica/acesso")
+}
+
+.arquivo_da_chave <- function() {
+  file.path(tools::R_user_dir("RJud", which = "cache"), "datajud_apikey.txt")
+}
+
+# A chave e' base64 de "usuario:segredo"; o que nao tiver esse formato nao e' chave.
+.chave_tem_formato <- function(chave) {
+  if (!is.character(chave) || length(chave) != 1 || is.na(chave)) return(FALSE)
+  if (!grepl("^[A-Za-z0-9+/]{20,}={0,2}$", chave)) return(FALSE)
+  decodificada <- tryCatch(rawToChar(jsonlite::base64_dec(chave)), error = function(e) "")
+  grepl(":", decodificada, fixed = TRUE)
+}
+
+.ler_chave_guardada <- function() {
+  arquivo <- .arquivo_da_chave()
+  if (!file.exists(arquivo)) return(NULL)
+  chave <- tryCatch(trimws(readLines(arquivo, n = 1, warn = FALSE)), error = function(e) "")
+  if (length(chave) == 1 && .chave_tem_formato(chave)) chave else NULL
+}
+
+.guardar_chave <- function(chave) {
+  arquivo <- .arquivo_da_chave()
+  gravou <- tryCatch({
+    dir.create(dirname(arquivo), recursive = TRUE, showWarnings = FALSE)
+    writeLines(chave, arquivo)
+    TRUE
+  }, error = function(e) FALSE, warning = function(w) FALSE)
+  if (!gravou) warning("Nao consegui guardar a chave do DataJud em ", arquivo,
+                       "; ela vale so' nesta sessao.", call. = FALSE)
+  invisible(gravou)
+}
+
+.baixar_pagina_da_wiki <- function() {
+  resposta <- httr2::request(.datajud_wiki_url()) |>
+    httr2::req_user_agent(sprintf("RJud/%s (+https://github.com/biuspoly/RJud)",
+                                  utils::packageVersion("RJud"))) |>
+    httr2::req_timeout(30) |>
+    httr2::req_retry(max_tries = 2) |>
+    httr2::req_error(is_error = function(resposta) FALSE) |>
+    httr2::req_perform()
+  if (httr2::resp_status(resposta) != 200) {
+    stop(sprintf("a wiki do CNJ respondeu HTTP %s", httr2::resp_status(resposta)), call. = FALSE)
+  }
+  httr2::resp_body_string(resposta)
+}
+
+# Na pagina a chave vem depois de "APIKey atual", como "Authorization: APIKey <chave>".
+# O exemplo "APIKey [Chave Publica]" que vem antes nao passa no formato.
+.chave_da_pagina <- function(html) {
+  texto <- gsub("<[^>]*>", " ", html)
+  texto <- gsub("&quot;", "\"", texto, fixed = TRUE)
+  posicao_atual <- regexpr("APIKey atual", texto, ignore.case = TRUE)
+  if (posicao_atual > 0) texto <- substring(texto, posicao_atual)
+  achados <- regmatches(texto, gregexpr("APIKey\\s+[A-Za-z0-9+/]{20,}={0,2}", texto))[[1]]
+  candidatas <- sub("^APIKey\\s+", "", achados)
+  candidatas <- candidatas[vapply(candidatas, .chave_tem_formato, logical(1))]
+  if (!length(candidatas)) {
+    stop("nao achei a chave na pagina da wiki do CNJ (", .datajud_wiki_url(), ")", call. = FALSE)
+  }
+  candidatas[[1]]
+}
+
+# Chamada quando o DataJud recusa `chave_recusada`. Le a wiki no maximo uma vez a
+# cada 10 minutos (num lote, os processos seguintes reaproveitam a leitura) e
+# devolve a chave de la, ou NULL se nao der ou se for a mesma que foi recusada.
+.chave_nova_da_wiki <- function(chave_recusada) {
+  lida_em <- .rjud_estado$wiki_lida_em
+  leitura_recente <- !is.null(lida_em) &&
+    difftime(Sys.time(), lida_em, units = "mins") < 10
+  if (!leitura_recente) {
+    .rjud_estado$wiki_lida_em <- Sys.time()
+    .rjud_estado$chave_da_wiki <- NULL
+    .rjud_estado$erro_da_wiki <- NULL
+    tryCatch(.rjud_estado$chave_da_wiki <- .chave_da_pagina(.baixar_pagina_da_wiki()),
+             error = function(e) .rjud_estado$erro_da_wiki <- conditionMessage(e))
+  }
+  chave_da_wiki <- .rjud_estado$chave_da_wiki
+  if (is.null(chave_da_wiki) || identical(chave_da_wiki, chave_recusada)) return(NULL)
+  chave_da_wiki
+}
+
+# A chave da wiki funcionou: vale para o resto da sessao e fica guardada. Avisa uma
+# vez por sessao (num lote, os outros processos ja' saem com a chave nova).
+.passar_a_usar <- function(chave_nova) {
+  .rjud_estado$chave <- chave_nova
+  .guardar_chave(chave_nova)
+  chave_do_ambiente <- Sys.getenv("DATAJUD_APIKEY")
+  if (nzchar(chave_do_ambiente)) .rjud_estado$ambiente_recusado <- chave_do_ambiente
+  if (isTRUE(.rjud_estado$ja_avisou)) return(invisible())
+  .rjud_estado$ja_avisou <- TRUE
+  if (nzchar(chave_do_ambiente)) {
+    message("RJud: o DataJud recusou a chave da variavel DATAJUD_APIKEY; usei a ",
+            "vigente na wiki do CNJ. Apague a variavel (ou o que a define no ",
+            ".Renviron) para o RJud seguir a chave sozinho.")
+  } else {
+    message("RJud: o CNJ trocou a chave do DataJud; a nova foi lida na wiki e guardada.")
+  }
+  invisible()
+}
+
+.datajud_pedir <- function(url, corpo_requisicao, apikey, tentativas) {
+  httr2::request(url) |>
+    httr2::req_headers(Authorization = paste("APIKey", apikey)) |>
+    httr2::req_body_json(corpo_requisicao) |>
+    httr2::req_retry(max_tries = tentativas,
+                     is_transient = function(resposta) httr2::resp_status(resposta) %in% c(429, 500, 502, 503, 504),
+                     backoff = function(tentativa) min(2 ^ tentativa, 30)) |>
+    httr2::req_error(is_error = function(resposta) FALSE) |>
+    httr2::req_perform()
 }
 
 # Endpoints sobrescreviveis por variavel de ambiente (se a URL mudar).
@@ -50,8 +208,13 @@ datajud_apikey <- function() {
 #' Quando o mesmo numero existe em mais de um grau/instancia, junta os
 #' movimentos de todos (cada um com sua coluna `grau`), deduplicados.
 #'
+#' Quando o DataJud recusa a chave (HTTP 401) e `apikey` nao foi informada, le
+#' a chave vigente na wiki do CNJ, tenta de novo e, se ela funcionar, passa a
+#' usa-la e a guarda para as proximas sessoes (ver [datajud_apikey_atualizar()]).
+#'
 #' @param numero Numero CNJ do processo.
-#' @param apikey Chave da API (padrao: a publica).
+#' @param apikey Chave da API. Sem informar, usa [datajud_apikey()] e se
+#'   atualiza sozinha quando o CNJ troca a chave; informada, e' usada como veio.
 #' @param tentativas Quantas vezes insistir em 429/5xx (padrao 4).
 #' @return Lista com `$dados` (1 linha; `grau` lista as instancias encontradas)
 #'   e `$movimentos` (tibble: data, codigo, descricao, grau).
@@ -61,24 +224,32 @@ datajud_apikey <- function() {
 #' }
 #' @export
 datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) {
+  chave_automatica <- missing(apikey)
   alias_datajud <- .datajud_alias(numero)
   if (is.null(alias_datajud)) stop("Nao identifiquei o tribunal pelo numero informado.")
   url <- sprintf("%s/%s/_search", .datajud_base_url(), alias_datajud)
   # size alto: o mesmo numero pode ter um documento por grau/instancia.
   corpo_requisicao <- list(size = 100,
                            query = list(match = list(numeroProcesso = .so_digitos(numero))))
-  resposta <- httr2::request(url) |>
-    httr2::req_headers(Authorization = paste("APIKey", apikey)) |>
-    httr2::req_body_json(corpo_requisicao) |>
-    httr2::req_retry(max_tries = tentativas,
-                     is_transient = function(resposta) httr2::resp_status(resposta) %in% c(429, 500, 502, 503, 504),
-                     backoff = function(tentativa) min(2 ^ tentativa, 30)) |>
-    httr2::req_error(is_error = function(resposta) FALSE) |>
-    httr2::req_perform()
+  resposta <- .datajud_pedir(url, corpo_requisicao, apikey, tentativas)
+  if (httr2::resp_status(resposta) == 401 && chave_automatica) {
+    chave_nova <- .chave_nova_da_wiki(apikey)
+    if (!is.null(chave_nova)) {
+      resposta <- .datajud_pedir(url, corpo_requisicao, chave_nova, tentativas)
+      if (httr2::resp_status(resposta) != 401) .passar_a_usar(chave_nova)
+    }
+  }
   if (httr2::resp_status(resposta) == 401) {
+    motivo_da_wiki <- if (!chave_automatica) {
+      "A chave foi informada em `apikey`, entao nao procurei outra. "
+    } else if (!is.null(.rjud_estado$erro_da_wiki)) {
+      sprintf("Tentei ler a chave nova na wiki e nao deu (%s). ", .rjud_estado$erro_da_wiki)
+    } else {
+      "A chave da wiki tambem foi recusada. "
+    }
     stop(paste0("DataJud HTTP 401: a chave foi recusada (o CNJ troca a chave publica de ",
-                "tempos em tempos). A vigente fica em ",
-                "https://datajud-wiki.cnj.jus.br/api-publica/acesso ; use-a com ",
+                "tempos em tempos). ", motivo_da_wiki, "A vigente fica em ",
+                .datajud_wiki_url(), " ; use-a com ",
                 "Sys.setenv(DATAJUD_APIKEY = \"...\") ou atualize o RJud."), call. = FALSE)
   }
   if (httr2::resp_status(resposta) != 200) {
