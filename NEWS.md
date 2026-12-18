@@ -1,3 +1,20 @@
+# RJud 0.7.0
+
+* O recurso no tribunal superior: `datajud_processo()` (e com ele `acompanhar()`
+  e os lotes) procura o mesmo numero tambem no STJ (Justica Estadual e
+  Federal), no TST (Trabalho) ou no TSE (Eleitoral). Os movimentos de la' entram
+  com `grau = "SUP"` e, na linha do tempo de `acompanhar()`, com a sigla na
+  frente (`"[STJ] ..."`); `$dados` ganha `tribunal_superior` e
+  `classe_superior`. Desligue com `datajud_processo(..., superior = FALSE)`. Se
+  a consulta ao superior falhar, sai um aviso e o resto continua.
+* `$dados` traz tambem `sistema`, `formato`, `nivel_sigilo`, `municipio` e `uf`
+  (o nome do municipio vem da API de localidades do IBGE, uma consulta por
+  municipio por sessao).
+* `$movimentos` do DataJud ganha a coluna `tribunal`; o resumo de
+  `acompanhar_lote()` ganha `superior`.
+* `monitorar()`: os movimentos que ja' existiam nao mudam de texto; os do
+  superior aparecem como novidade na primeira rodada depois da atualizacao.
+
 # RJud 0.6.0
 
 * A chave do DataJud se atualiza sozinha: quando o DataJud recusa a chave em

@@ -8,9 +8,15 @@ unica.
 Duas fontes, as duas interfaces oficiais de maquina e totalmente abertas:
 
 - **DataJud** (API publica do CNJ) — classe, orgao, assuntos e **movimentos**
-  (juntando todas as instancias do processo: 1o grau e recurso).
+  (juntando todas as instancias do processo: 1o grau, recurso no tribunal e o
+  **recurso no tribunal superior** — STJ, TST ou TSE, pelo mesmo numero), mais
+  sistema (PJe, SAJ...), fisico ou eletronico, nivel de sigilo e o municipio do
+  orgao julgador.
 - **DJEN / Comunica** (nacional) — **comunicacoes** (intimacoes/citacoes) com o
   **texto inteiro da decisao** e a **certidao em PDF** (baixada pelo `hash`).
+
+O nome do municipio vem da API de localidades do **IBGE** (publica, sem chave):
+o DataJud manda so' o codigo.
 
 ## Escopo (de proposito)
 
@@ -66,6 +72,27 @@ djen_baixar_teor(com$hash[1], "certidao.pdf")
 guarda o motivo em `p$erros`. DataJud e DJEN ja insistem sozinhos (retry com
 espera crescente) quando o servidor estrangula (HTTP 429).
 
+### O recurso no tribunal superior
+
+Quando o processo sobe, o numero nao muda. Por isso o RJud procura o mesmo
+numero tambem no superior que recebe o recurso: **STJ** (Justica Estadual e
+Federal), **TST** (Trabalho) ou **TSE** (Eleitoral). E' uma consulta a mais por
+processo, na mesma API do DataJud.
+
+```r
+p <- acompanhar("0000000-00.0000.4.01.0000")
+p$dados$tribunal_superior   # "STJ" (NA se o processo nao subiu)
+p$dados$classe_superior     # "Recurso Especial"
+p$movimentos                # os do STJ vem com "[STJ]" na frente da descricao
+
+datajud_processo("0000000-00.0000.4.01.0000", superior = FALSE)   # sem essa consulta
+```
+
+Os outros dados novos ficam em `p$dados`: `sistema`, `formato` (Eletronico ou
+Fisico), `nivel_sigilo` (0 = publico), `municipio` e `uf`. Nos superiores o
+DataJud manda o sistema como "Invalido"; o RJud deixa `NA`. Codigo de municipio
+que nao existe no IBGE (acontece) tambem fica `NA`.
+
 ## Fluxo completo de acompanhamento
 
 Tres verbos fecham o ciclo — descobrir, acompanhar em lote e monitorar:
@@ -104,7 +131,7 @@ procs <- buscar_por_partes(c("RAZAO SOCIAL", "RAZAO SOCIAL LTDA"), todas = FALSE
 
 # 2) Acompanhar todos de uma vez -> uma tabela-resumo (1 linha por processo)
 tab <- acompanhar_lote(procs$numero)
-tab                               # tribunal, classe, nº de movimentos, ultimo...
+tab                               # tribunal, classe, superior, nº de movimentos, ultimo...
 attr(tab, "detalhes")[[1]]        # objeto completo do 1º processo
 
 # 2b) Quer os objetos completos direto (como rodar acompanhar() em cada um)?

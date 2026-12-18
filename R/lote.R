@@ -359,6 +359,9 @@ acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, progresso = T
       numero = processo$numero,
       tribunal = if ("tribunal" %in% names(processo$dados)) processo$dados$tribunal[1] %||% NA_character_ else NA_character_,
       classe = if ("classe" %in% names(processo$dados)) processo$dados$classe[1] %||% NA_character_ else NA_character_,
+      superior = if ("tribunal_superior" %in% names(processo$dados) && !is.na(processo$dados$tribunal_superior[1])) {
+        paste(processo$dados$tribunal_superior[1], "-", processo$dados$classe_superior[1] %||% "?")
+      } else NA_character_,
       n_movimentos = if (!is.null(processo$movimentos)) nrow(processo$movimentos) else 0L,
       n_comunicacoes = if (!is.null(processo$comunicacoes)) nrow(processo$comunicacoes) else 0L,
       ultimo_mov_data = if (!is.null(ultimo_movimento)) substr(ultimo_movimento$data %||% "", 1, 10) else NA_character_,

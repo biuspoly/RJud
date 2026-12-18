@@ -18,6 +18,13 @@ pagina_da_wiki <- function(chave) {
   )
 }
 
+resposta_json <- function(corpo, status = 200) {
+  httr2::response(status_code = status, headers = list(`Content-Type` = "application/json"),
+                  body = charToRaw(enc2utf8(corpo)))
+}
+
+resposta_sem_ocorrencias <- function() resposta_json('{"hits":{"hits":[]}}')
+
 resposta_do_datajud <- function(status) {
   corpo <- if (status == 200) {
     paste0('{"hits":{"hits":[{"_source":{"tribunal":"TJPE","classe":{"nome":"Procedimento Comum"},',

@@ -4,7 +4,12 @@
 \alias{datajud_processo}
 \title{Consulta metadados e movimentos de um processo no DataJud}
 \usage{
-datajud_processo(numero, apikey = datajud_apikey(), tentativas = 4)
+datajud_processo(
+  numero,
+  apikey = datajud_apikey(),
+  tentativas = 4,
+  superior = TRUE
+)
 }
 \arguments{
 \item{numero}{Numero CNJ do processo.}
@@ -13,10 +18,17 @@ datajud_processo(numero, apikey = datajud_apikey(), tentativas = 4)
 atualiza sozinha quando o CNJ troca a chave; informada, e' usada como veio.}
 
 \item{tentativas}{Quantas vezes insistir em 429/5xx (padrao 4).}
+
+\item{superior}{Procurar tambem o recurso no tribunal superior (padrao \code{TRUE}).}
 }
 \value{
-Lista com \verb{$dados} (1 linha; \code{grau} lista as instancias encontradas)
-e \verb{$movimentos} (tibble: data, codigo, descricao, grau).
+Lista com \verb{$dados} e \verb{$movimentos}. \verb{$dados} tem 1 linha: numero,
+tribunal, classe, orgao_julgador, grau (as instancias encontradas, ex.
+"G1, G2, SUP"), data_ajuizamento, sistema (PJe, SAJ, eproc...), formato
+(Eletronico ou Fisico), nivel_sigilo (0 = publico), municipio e uf do
+orgao julgador, tribunal_superior e classe_superior (o recurso no tribunal
+superior, \code{NA} se nao houver). \verb{$movimentos} e' uma tibble com data, codigo,
+descricao, grau e tribunal.
 }
 \description{
 Fonte publica (CNJ). Traz classe, assuntos, orgao julgador e a lista de
@@ -26,6 +38,17 @@ espera crescente, porque a API publica costuma estrangular (HTTP 429).
 \details{
 Quando o mesmo numero existe em mais de um grau/instancia, junta os
 movimentos de todos (cada um com sua coluna \code{grau}), deduplicados.
+
+Com \code{superior = TRUE} (padrao), procura o mesmo numero tambem no tribunal
+superior que recebe o recurso: STJ (Justica Estadual e Federal), TST
+(Trabalho) ou TSE (Eleitoral). O numero nao muda quando o processo sobe, entao
+e' uma consulta a mais, na mesma API. Os movimentos de la' entram com
+\code{grau = "SUP"}. Se essa consulta falhar, sai um aviso e o resto continua.
+
+O municipio do orgao julgador vem como codigo do IBGE no DataJud; o nome e a
+UF saem da API de localidades do IBGE (publica, sem chave), uma consulta por
+municipio por sessao. Codigo que nao e' de municipio, ou IBGE fora do ar,
+deixa \code{municipio} e \code{uf} em \code{NA}.
 
 Quando o DataJud recusa a chave (HTTP 401) e \code{apikey} nao foi informada, le
 a chave vigente na wiki do CNJ, tenta de novo e, se ela funcionar, passa a

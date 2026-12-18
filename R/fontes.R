@@ -208,6 +208,17 @@ datajud_apikey_atualizar <- function(gravar = TRUE) {
 #' Quando o mesmo numero existe em mais de um grau/instancia, junta os
 #' movimentos de todos (cada um com sua coluna `grau`), deduplicados.
 #'
+#' Com `superior = TRUE` (padrao), procura o mesmo numero tambem no tribunal
+#' superior que recebe o recurso: STJ (Justica Estadual e Federal), TST
+#' (Trabalho) ou TSE (Eleitoral). O numero nao muda quando o processo sobe, entao
+#' e' uma consulta a mais, na mesma API. Os movimentos de la' entram com
+#' `grau = "SUP"`. Se essa consulta falhar, sai um aviso e o resto continua.
+#'
+#' O municipio do orgao julgador vem como codigo do IBGE no DataJud; o nome e a
+#' UF saem da API de localidades do IBGE (publica, sem chave), uma consulta por
+#' municipio por sessao. Codigo que nao e' de municipio, ou IBGE fora do ar,
+#' deixa `municipio` e `uf` em `NA`.
+#'
 #' Quando o DataJud recusa a chave (HTTP 401) e `apikey` nao foi informada, le
 #' a chave vigente na wiki do CNJ, tenta de novo e, se ela funcionar, passa a
 #' usa-la e a guarda para as proximas sessoes (ver [datajud_apikey_atualizar()]).
@@ -216,17 +227,96 @@ datajud_apikey_atualizar <- function(gravar = TRUE) {
 #' @param apikey Chave da API. Sem informar, usa [datajud_apikey()] e se
 #'   atualiza sozinha quando o CNJ troca a chave; informada, e' usada como veio.
 #' @param tentativas Quantas vezes insistir em 429/5xx (padrao 4).
-#' @return Lista com `$dados` (1 linha; `grau` lista as instancias encontradas)
-#'   e `$movimentos` (tibble: data, codigo, descricao, grau).
+#' @param superior Procurar tambem o recurso no tribunal superior (padrao `TRUE`).
+#' @return Lista com `$dados` e `$movimentos`. `$dados` tem 1 linha: numero,
+#'   tribunal, classe, orgao_julgador, grau (as instancias encontradas, ex.
+#'   "G1, G2, SUP"), data_ajuizamento, sistema (PJe, SAJ, eproc...), formato
+#'   (Eletronico ou Fisico), nivel_sigilo (0 = publico), municipio e uf do
+#'   orgao julgador, tribunal_superior e classe_superior (o recurso no tribunal
+#'   superior, `NA` se nao houver). `$movimentos` e' uma tibble com data, codigo,
+#'   descricao, grau e tribunal.
 #' @examples
 #' \donttest{
 #' datajud_processo("1234567-89.2024.8.17.0001")
 #' }
 #' @export
-datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) {
+datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4, superior = TRUE) {
   chave_automatica <- missing(apikey)
   alias_datajud <- .datajud_alias(numero)
   if (is.null(alias_datajud)) stop("Nao identifiquei o tribunal pelo numero informado.")
+  busca <- .datajud_buscar(alias_datajud, numero, apikey, chave_automatica, tentativas)
+  ocorrencias <- busca$ocorrencias
+
+  alias_superior <- if (isTRUE(superior)) .datajud_alias_superior(numero) else NULL
+  ocorrencias_superior <- list()
+  if (!is.null(alias_superior)) {
+    ocorrencias_superior <- tryCatch(
+      .datajud_buscar(alias_superior, numero, busca$apikey, chave_automatica, tentativas)$ocorrencias,
+      error = function(e) {
+        warning(sprintf("Nao consegui consultar o %s (%s); os movimentos do recurso podem faltar.",
+                        toupper(sub("api_publica_", "", alias_superior)), conditionMessage(e)),
+                call. = FALSE)
+        list()
+      })
+  }
+
+  todas_as_ocorrencias <- c(ocorrencias, ocorrencias_superior)
+  if (!length(todas_as_ocorrencias)) {
+    return(list(dados = tibble::tibble(numero = .formatar_cnj(numero)),
+                movimentos = tibble::tibble()))
+  }
+  # O DataJud pode devolver MAIS DE UM documento para o mesmo numero (um por
+  # grau/instancia: 1o grau no TJ, recurso no TR). Pega o cadastro do 1o do
+  # tribunal de origem, mas junta os movimentos de TODOS -- senao perde a
+  # tramitacao das outras instancias (comum no trabalhista). Cada movimento leva
+  # o grau de onde veio, e a lista final e' deduplicada.
+  cadastro <- todas_as_ocorrencias[[1]]$`_source`
+  graus <- unique(stats::na.omit(vapply(todas_as_ocorrencias,
+    function(ocorrencia) ocorrencia$`_source`$grau %||% NA_character_, character(1))))
+  recurso <- if (length(ocorrencias_superior)) ocorrencias_superior[[1]]$`_source` else NULL
+  # Nome diferente da coluna: dentro de tibble(), "municipio" ja' seria a coluna criada.
+  lugar_do_orgao <- .municipio_ibge(.primeiro_codigo_ibge(ocorrencias))
+  dados <- tibble::tibble(
+    numero = .formatar_cnj(numero),
+    tribunal = cadastro$tribunal %||% sigla_por_numero(numero) %||% NA_character_,
+    classe = cadastro$classe$nome %||% NA_character_,
+    orgao_julgador = cadastro$orgaoJulgador$nome %||% NA_character_,
+    grau = if (length(graus)) paste(graus, collapse = ", ") else NA_character_,
+    data_ajuizamento = cadastro$dataAjuizamento %||% NA_character_,
+    sistema = .nome_da_tabela(cadastro$sistema),
+    formato = .nome_da_tabela(cadastro$formato),
+    nivel_sigilo = as.integer(cadastro$nivelSigilo %||% NA_integer_),
+    municipio = lugar_do_orgao$nome,
+    uf = lugar_do_orgao$uf,
+    tribunal_superior = recurso$tribunal %||% NA_character_,
+    classe_superior = recurso$classe$nome %||% NA_character_
+  )
+  movimentos_por_ocorrencia <- list()
+  for (ocorrencia in todas_as_ocorrencias) {
+    dados_ocorrencia <- ocorrencia$`_source`
+    movimentos_brutos <- dados_ocorrencia$movimentos %||% list()
+    if (!length(movimentos_brutos)) next
+    movimentos_por_ocorrencia[[length(movimentos_por_ocorrencia) + 1]] <- tibble::tibble(
+      data = vapply(movimentos_brutos, function(movimento) movimento$dataHora %||% NA_character_, character(1)),
+      codigo = vapply(movimentos_brutos, function(movimento) as.character(movimento$codigo %||% NA), character(1)),
+      descricao = vapply(movimentos_brutos, function(movimento) movimento$nome %||% NA_character_, character(1)),
+      grau = dados_ocorrencia$grau %||% NA_character_,
+      tribunal = dados_ocorrencia$tribunal %||% NA_character_
+    )
+  }
+  movimentos <- if (length(movimentos_por_ocorrencia)) {
+    movimentos_juntos <- do.call(rbind, movimentos_por_ocorrencia)
+    movimentos_juntos <- movimentos_juntos[!duplicated(movimentos_juntos[, c("data", "codigo", "descricao", "grau")]), ]
+    movimentos_juntos <- movimentos_juntos[order(movimentos_juntos$data, decreasing = TRUE), ]
+    rownames(movimentos_juntos) <- NULL
+    tibble::as_tibble(movimentos_juntos)
+  } else tibble::tibble()
+  list(dados = dados, movimentos = movimentos)
+}
+
+# Uma busca pelo numero num indice do DataJud (o do tribunal ou o do superior).
+# Devolve as ocorrencias e a chave que funcionou (a da wiki, se a outra foi recusada).
+.datajud_buscar <- function(alias_datajud, numero, apikey, chave_automatica, tentativas) {
   url <- sprintf("%s/%s/_search", .datajud_base_url(), alias_datajud)
   # size alto: o mesmo numero pode ter um documento por grau/instancia.
   corpo_requisicao <- list(size = 100,
@@ -236,7 +326,10 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
     chave_nova <- .chave_nova_da_wiki(apikey)
     if (!is.null(chave_nova)) {
       resposta <- .datajud_pedir(url, corpo_requisicao, chave_nova, tentativas)
-      if (httr2::resp_status(resposta) != 401) .passar_a_usar(chave_nova)
+      if (httr2::resp_status(resposta) != 401) {
+        .passar_a_usar(chave_nova)
+        apikey <- chave_nova
+      }
     }
   }
   if (httr2::resp_status(resposta) == 401) {
@@ -257,47 +350,64 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4) 
                  substr(httr2::resp_body_string(resposta), 1, 200)))
   }
   json <- .resp_json_tolerante(resposta)$json
-  ocorrencias <- json$hits$hits
-  if (is.null(ocorrencias) || length(ocorrencias) == 0) {
-    return(list(dados = tibble::tibble(numero = .formatar_cnj(numero)),
-                movimentos = tibble::tibble()))
-  }
-  # O DataJud pode devolver MAIS DE UM documento para o mesmo numero (um por
-  # grau/instancia: 1o grau no TJ, recurso no TR). Pega o cadastro do 1o, mas
-  # junta os movimentos de TODOS -- senao perde a tramitacao das outras
-  # instancias (comum no trabalhista). Cada movimento leva o grau de onde veio,
-  # e a lista final e' deduplicada.
-  cadastro <- ocorrencias[[1]]$`_source`
-  graus <- unique(stats::na.omit(vapply(ocorrencias,
-    function(ocorrencia) ocorrencia$`_source`$grau %||% NA_character_, character(1))))
-  dados <- tibble::tibble(
-    numero = .formatar_cnj(numero),
-    tribunal = cadastro$tribunal %||% sigla_por_numero(numero) %||% NA_character_,
-    classe = cadastro$classe$nome %||% NA_character_,
-    orgao_julgador = cadastro$orgaoJulgador$nome %||% NA_character_,
-    grau = if (length(graus)) paste(graus, collapse = ", ") else NA_character_,
-    data_ajuizamento = cadastro$dataAjuizamento %||% NA_character_
-  )
-  movimentos_por_ocorrencia <- list()
+  list(ocorrencias = json$hits$hits %||% list(), apikey = apikey)
+}
+
+# Nome de um campo de tabela do DataJud (sistema, formato). Os superiores mandam
+# codigo -1, "Invalido", quando nao informam: vira NA.
+.nome_da_tabela <- function(campo) {
+  nome <- campo$nome %||% NA_character_
+  codigo <- campo$codigo %||% NA
+  if (is.na(nome) || (!is.na(codigo) && codigo < 0)) NA_character_ else as.character(nome)
+}
+
+# O primeiro codigo de municipio valido entre os orgaos julgadores. Codigo do IBGE
+# tem 7 digitos; o DataJud as vezes manda outro numero (ex. 743), que fica de fora.
+.primeiro_codigo_ibge <- function(ocorrencias) {
   for (ocorrencia in ocorrencias) {
-    dados_ocorrencia <- ocorrencia$`_source`
-    movimentos_brutos <- dados_ocorrencia$movimentos %||% list()
-    if (!length(movimentos_brutos)) next
-    movimentos_por_ocorrencia[[length(movimentos_por_ocorrencia) + 1]] <- tibble::tibble(
-      data = vapply(movimentos_brutos, function(movimento) movimento$dataHora %||% NA_character_, character(1)),
-      codigo = vapply(movimentos_brutos, function(movimento) as.character(movimento$codigo %||% NA), character(1)),
-      descricao = vapply(movimentos_brutos, function(movimento) movimento$nome %||% NA_character_, character(1)),
-      grau = dados_ocorrencia$grau %||% NA_character_
-    )
+    codigo <- ocorrencia$`_source`$orgaoJulgador$codigoMunicipioIBGE %||% NA
+    if (!is.na(codigo) && grepl("^[0-9]{7}$", format(codigo, scientific = FALSE))) {
+      return(format(codigo, scientific = FALSE))
+    }
   }
-  movimentos <- if (length(movimentos_por_ocorrencia)) {
-    movimentos_juntos <- do.call(rbind, movimentos_por_ocorrencia)
-    movimentos_juntos <- movimentos_juntos[!duplicated(movimentos_juntos[, c("data", "codigo", "descricao", "grau")]), ]
-    movimentos_juntos <- movimentos_juntos[order(movimentos_juntos$data, decreasing = TRUE), ]
-    rownames(movimentos_juntos) <- NULL
-    tibble::as_tibble(movimentos_juntos)
-  } else tibble::tibble()
-  list(dados = dados, movimentos = movimentos)
+  NA_character_
+}
+
+.ibge_base_url <- function() {
+  Sys.getenv("IBGE_MUNICIPIOS_URL", unset = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios")
+}
+
+# Nome e UF do municipio pelo codigo do IBGE. Uma consulta por municipio por
+# sessao; erro de rede nao fica guardado (tenta de novo no proximo processo).
+.municipio_ibge <- function(codigo) {
+  sem_municipio <- list(nome = NA_character_, uf = NA_character_)
+  if (is.na(codigo)) return(sem_municipio)
+  guardados <- .rjud_estado$municipios %||% list()
+  if (!is.null(guardados[[codigo]])) return(guardados[[codigo]])
+  municipio <- tryCatch(.baixar_municipio_ibge(codigo), error = function(e) NULL)
+  if (is.null(municipio)) return(sem_municipio)
+  guardados[[codigo]] <- municipio
+  .rjud_estado$municipios <- guardados
+  municipio
+}
+
+.baixar_municipio_ibge <- function(codigo) {
+  resposta <- httr2::request(sprintf("%s/%s", .ibge_base_url(), codigo)) |>
+    httr2::req_user_agent(sprintf("RJud/%s (+https://github.com/biuspoly/RJud)",
+                                  utils::packageVersion("RJud"))) |>
+    httr2::req_timeout(15) |>
+    httr2::req_retry(max_tries = 2) |>
+    httr2::req_error(is_error = function(resposta) FALSE) |>
+    httr2::req_perform()
+  if (httr2::resp_status(resposta) != 200) {
+    stop(sprintf("o IBGE respondeu HTTP %s", httr2::resp_status(resposta)), call. = FALSE)
+  }
+  json <- .resp_json_tolerante(resposta)$json
+  # Codigo que nao existe volta como lista vazia.
+  if (is.null(json$nome)) return(list(nome = NA_character_, uf = NA_character_))
+  uf <- json$microrregiao$mesorregiao$UF$sigla %||%
+    json$`regiao-imediata`$`regiao-intermediaria`$UF$sigla %||% NA_character_
+  list(nome = as.character(json$nome), uf = as.character(uf))
 }
 
 #' Classifica o tipo de ato de uma comunicacao (sentenca, despacho, decisao...)

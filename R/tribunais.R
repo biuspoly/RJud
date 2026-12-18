@@ -65,3 +65,16 @@ sigla_por_numero <- function(numero) {
   if (is.null(sigla)) return(NULL)
   paste0("api_publica_", tolower(sigla))
 }
+
+# Tribunal superior que recebe o recurso de cada segmento (J) da Justica. O numero
+# do processo nao muda quando ele sobe, entao a busca la' e' pelo mesmo numero.
+.SUPERIOR_DO_SEGMENTO <- c("4" = "STJ", "8" = "STJ", "5" = "TST", "6" = "TSE")
+
+# alias do superior no DataJud (ex. "api_publica_stj"), ou NULL se o segmento nao tem
+.datajud_alias_superior <- function(numero) {
+  digitos <- .so_digitos(numero)
+  if (nchar(digitos) != 20) return(NULL)
+  sigla <- .SUPERIOR_DO_SEGMENTO[substr(digitos, 14, 14)]
+  if (is.na(sigla)) return(NULL)
+  paste0("api_publica_", tolower(unname(sigla)))
+}

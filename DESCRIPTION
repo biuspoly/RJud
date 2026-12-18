@@ -1,11 +1,12 @@
 Package: RJud
 Title: Acompanhamento de Processos Judiciais por Fontes Públicas
-Version: 0.6.0
+Version: 0.7.0
 Authors@R: person("Marlon", "Amaral", email = "marlonsouzapro@outlook.com", role = c("aut", "cre"))
 Description: Acompanha a tramitação de processos judiciais brasileiros usando
     apenas fontes públicas e oficiais, sem certificado e sem autenticação em
     dois fatores: a API Pública do DataJud (Conselho Nacional de Justiça), que
-    traz classe, órgão e os movimentos de todas as instâncias, e o DJEN
+    traz classe, órgão e os movimentos de todas as instâncias (inclusive o
+    recurso no tribunal superior: STJ, TST ou TSE), e o DJEN
     (Diário de Justiça Eletrônico Nacional), que traz as comunicações
     processuais com o texto da decisão e a certidão em PDF. Reúne, para um
     mesmo número de processo, as duas fontes numa visão única, descobre

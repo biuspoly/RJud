@@ -22,6 +22,12 @@ Para um mesmo numero, consulta as fontes escolhidas e devolve um objeto
 unico. Duas fontes, ambas sem certificado e sem 2FA: DataJud (movimentos) e
 DJEN (comunicacoes, com o texto da decisao e o link do PDF).
 }
+\details{
+No DataJud entra tambem o recurso no tribunal superior (STJ, TST ou TSE),
+quando houver: os movimentos de la' aparecem na linha do tempo com a sigla
+na frente (ex. \code{"[STJ] Conclusao"}) e \verb{$dados} ganha \code{tribunal_superior} e
+\code{classe_superior} (ver \code{\link[=datajud_processo]{datajud_processo()}}).
+}
 \examples{
 \donttest{
 p <- acompanhar("1234567-89.2024.8.17.0001")

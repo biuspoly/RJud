@@ -6,6 +6,11 @@
 #' unico. Duas fontes, ambas sem certificado e sem 2FA: DataJud (movimentos) e
 #' DJEN (comunicacoes, com o texto da decisao e o link do PDF).
 #'
+#' No DataJud entra tambem o recurso no tribunal superior (STJ, TST ou TSE),
+#' quando houver: os movimentos de la' aparecem na linha do tempo com a sigla
+#' na frente (ex. `"[STJ] Conclusao"`) e `$dados` ganha `tribunal_superior` e
+#' `classe_superior` (ver [datajud_processo()]).
+#'
 #' @param numero Numero CNJ do processo.
 #' @param fontes Quais consultar: subconjunto de c("datajud","djen").
 #' @param ... Repassado a `djen_comunicacoes()` (ex. data_inicio).
@@ -35,13 +40,24 @@ acompanhar <- function(numero, fontes = c("datajud", "djen"), ...) {
       if (nrow(resultado_datajud$dados)) dados <- merge_dados(dados, resultado_datajud$dados)
       if (nrow(resultado_datajud$movimentos)) {
         descricoes <- resultado_datajud$movimentos$descricao
-        # mostra o grau na linha do tempo so' quando o processo tem mais de uma
-        # instancia (senao mantem a saida enxuta de processo de grau unico)
         graus <- resultado_datajud$movimentos$grau
-        if (!is.null(graus) && length(unique(graus[!is.na(graus)])) > 1) {
-          marcador_grau <- ifelse(is.na(graus) | !nzchar(graus), "", paste0("[", graus, "] "))
-          descricoes <- paste0(marcador_grau, descricoes)
+        tribunais <- resultado_datajud$movimentos$tribunal
+        marcador <- rep("", length(descricoes))
+        do_superior <- !is.null(graus) & !is.na(graus) & graus == "SUP"
+        # mostra o grau na linha do tempo so' quando o processo tem mais de uma
+        # instancia no tribunal de origem (senao mantem a saida enxuta de processo
+        # de grau unico). O recurso no superior vem sempre marcado, com a sigla
+        # dele: assim os movimentos de antes nao mudam de texto (o monitorar()
+        # compara pelo texto).
+        graus_de_origem <- unique(graus[!is.na(graus) & !do_superior])
+        if (length(graus_de_origem) > 1) {
+          marcador <- ifelse(is.na(graus) | !nzchar(graus), "", paste0("[", graus, "] "))
         }
+        if (any(do_superior)) {
+          sigla_superior <- if (is.null(tribunais)) "SUP" else ifelse(is.na(tribunais[do_superior]), "SUP", tribunais[do_superior])
+          marcador[do_superior] <- paste0("[", sigla_superior, "] ")
+        }
+        descricoes <- paste0(marcador, descricoes)
         linhas_do_tempo[["datajud"]] <- tibble::tibble(fonte = "datajud",
                                                        data = resultado_datajud$movimentos$data,
                                                        descricao = descricoes)
@@ -73,12 +89,15 @@ acompanhar <- function(numero, fontes = c("datajud", "djen"), ...) {
             class = "rjud_processo")
 }
 
-# combina duas 1-linhas preenchendo NAs (fontes se complementam)
+# combina duas 1-linhas preenchendo NAs (fontes se complementam). Coluna nova
+# entra mesmo vazia (NA): assim as colunas de $dados sao as mesmas em todo processo.
 merge_dados <- function(acumulado, complemento) {
   for (coluna in names(complemento)) {
     valor <- complemento[[coluna]][1]
-    if (!is.null(valor) && !is.na(valor) && nzchar(as.character(valor))) {
-      if (is.null(acumulado[[coluna]]) || is.na(acumulado[[coluna]][1])) acumulado[[coluna]] <- valor
+    if (is.null(acumulado[[coluna]])) {
+      acumulado[[coluna]] <- valor
+    } else if (is.na(acumulado[[coluna]][1]) && !is.null(valor) && !is.na(valor) && nzchar(as.character(valor))) {
+      acumulado[[coluna]] <- valor
     }
   }
   acumulado
@@ -102,6 +121,9 @@ print.rjud_processo <- function(x, ...) {
   cat("Processo:", x$numero, "\n")
   if (!is.null(x$dados$tribunal)) cat("Tribunal:", x$dados$tribunal[1] %||% "?", "\n")
   if ("classe" %in% names(x$dados) && !is.na(x$dados$classe[1])) cat("Classe:", x$dados$classe[1], "\n")
+  if ("tribunal_superior" %in% names(x$dados) && !is.na(x$dados$tribunal_superior[1])) {
+    cat("Recurso:", x$dados$tribunal_superior[1], "-", x$dados$classe_superior[1] %||% "?", "\n")
+  }
   cat("Fontes:", paste(x$fontes %||% "-", collapse = ", "), "\n")
   qtd_movimentos <- if (!is.null(x$movimentos)) nrow(x$movimentos) else 0
   qtd_comunicacoes <- if (!is.null(x$comunicacoes)) nrow(x$comunicacoes) else 0

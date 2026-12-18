@@ -3,13 +3,15 @@ CHAVE_NOVA <- chave_inventada("chavenovainventada:segredo-novo-456")
 NUMERO <- "1234567-89.2024.8.17.0001"
 
 # Simula o DataJud (aceita so' `chave_aceita`) e a wiki (publica `chave_da_wiki`),
-# contando as chamadas de cada um.
+# contando as chamadas de cada um. A busca do recurso no STJ responde "nada" e nao
+# entra na conta: estes testes sao da chave no tribunal do processo.
 simular_cnj <- function(chave_aceita, chave_da_wiki, wiki_falha = FALSE, env = parent.frame()) {
   contagem <- new.env()
   contagem$chaves_usadas <- character()
   contagem$leituras_da_wiki <- 0
   local_mocked_bindings(
     .datajud_pedir = function(url, corpo_requisicao, apikey, tentativas) {
+      if (grepl("api_publica_stj", url, fixed = TRUE)) return(resposta_sem_ocorrencias())
       contagem$chaves_usadas <- c(contagem$chaves_usadas, apikey)
       resposta_do_datajud(if (identical(apikey, chave_aceita)) 200 else 401)
     },
