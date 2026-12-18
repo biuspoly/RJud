@@ -326,8 +326,12 @@ buscar_por_partes <- function(nomes = NULL, advogados = NULL, tribunal = NULL,
 #' @param progresso Se `TRUE` (padrao), mostra qual processo esta' sendo consultado.
 #' @param ... Repassado a `acompanhar()`.
 #' @return Com `detalhado = FALSE` (padrao): uma tibble-resumo (os objetos
-#'   completos tambem ficam em `attr(x, "detalhes")`). Com `detalhado = TRUE`:
-#'   uma lista nomeada (por numero) de objetos `rjud_processo`.
+#'   completos tambem ficam em `attr(x, "detalhes")`), com numero, tribunal,
+#'   classe, superior, `transito_em_julgado` e `aguardando_desde` (do
+#'   complemento do tribunal, ver [acompanhar()]; `NA` nos outros), quantos
+#'   movimentos, comunicacoes e decisoes, o ultimo movimento, as fontes e as que
+#'   deram erro. Com `detalhado = TRUE`: uma lista nomeada (por numero) de
+#'   objetos `rjud_processo`.
 #' @examples
 #' \donttest{
 #' tab  <- acompanhar_lote(c("1234567-89.2024.8.17.0001"))                     # resumo
@@ -345,6 +349,7 @@ acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, progresso = T
                     error = function(e) structure(list(numero = .formatar_cnj(numero),
                       dados = tibble::tibble(tribunal = sigla_por_numero(numero) %||% NA_character_),
                       movimentos = tibble::tibble(), comunicacoes = tibble::tibble(),
+                      decisoes = .decisoes_vazias(),
                       fontes = character(0), erros = list(geral = conditionMessage(e))),
                       class = "rjud_processo"))
     if (indice < length(numeros) && pausa > 0) Sys.sleep(pausa)
@@ -362,8 +367,11 @@ acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, progresso = T
       superior = if ("tribunal_superior" %in% names(processo$dados) && !is.na(processo$dados$tribunal_superior[1])) {
         paste(processo$dados$tribunal_superior[1], "-", processo$dados$classe_superior[1] %||% "?")
       } else NA_character_,
+      transito_em_julgado = .coluna_dos_dados(processo, "transito_em_julgado"),
+      aguardando_desde = .coluna_dos_dados(processo, "aguardando_desde"),
       n_movimentos = if (!is.null(processo$movimentos)) nrow(processo$movimentos) else 0L,
       n_comunicacoes = if (!is.null(processo$comunicacoes)) nrow(processo$comunicacoes) else 0L,
+      n_decisoes = if (!is.null(processo$decisoes)) nrow(processo$decisoes) else 0L,
       ultimo_mov_data = if (!is.null(ultimo_movimento)) substr(ultimo_movimento$data %||% "", 1, 10) else NA_character_,
       ultimo_mov = if (!is.null(ultimo_movimento)) substr(ultimo_movimento$descricao %||% "", 1, 120) else NA_character_,
       fontes = paste(processo$fontes %||% "-", collapse = ","),
@@ -373,6 +381,11 @@ acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, progresso = T
   tabela_resumo <- tibble::as_tibble(do.call(rbind, linhas_resumo))
   attr(tabela_resumo, "detalhes") <- processos
   tabela_resumo
+}
+
+# Valor de uma coluna de $dados, ou NA se o processo nao tem a coluna.
+.coluna_dos_dados <- function(processo, coluna) {
+  if (coluna %in% names(processo$dados)) as.character(processo$dados[[coluna]][1] %||% NA_character_) else NA_character_
 }
 
 #' Baixa as decisoes publicadas (texto e/ou PDF) de uma lista de processos
@@ -452,7 +465,9 @@ baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1,
 #' @param numeros Vetor de numeros CNJ.
 #' @param arquivo Caminho do arquivo de estado (.rds).
 #' @param progresso Se `TRUE` (padrao), mostra cada processo e quantas novidades achou.
-#' @param ... Repassado a `acompanhar()`.
+#' @param ... Repassado a `acompanhar()`. Sem `fontes`, consulta so' o DataJud e
+#'   o DJEN: as novidades sao os movimentos, e o complemento do tribunal nao
+#'   muda nenhum (nao vale baixar as listas dele a cada rodada).
 #' @return Tibble de novidades (numero, fonte, data, descricao). Vazio = nada novo.
 #' @examples
 #' \donttest{
@@ -463,10 +478,12 @@ monitorar <- function(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ..
   estado <- if (file.exists(arquivo)) readRDS(arquivo) else list()
   numeros <- unique(numeros)
   novidades <- list()
+  argumentos <- list(...)
+  if (is.null(argumentos$fontes)) argumentos$fontes <- c("datajud", "djen")
   for (indice in seq_along(numeros)) {
     numero <- numeros[indice]
     digitos <- .so_digitos(numero)
-    processo <- tryCatch(acompanhar(numero, ...), error = function(e) NULL)
+    processo <- tryCatch(do.call(acompanhar, c(list(numero), argumentos)), error = function(e) NULL)
     if (is.null(processo) || is.null(processo$movimentos) || !nrow(processo$movimentos)) {
       .passo(progresso, indice, length(numeros), sprintf("processo %s: 0 novidades", .formatar_cnj(numero)))
       next

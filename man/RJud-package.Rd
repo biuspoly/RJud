@@ -6,7 +6,7 @@
 \alias{RJud-package}
 \title{RJud: Acompanhamento de Processos Judiciais por Fontes Públicas}
 \description{
-Acompanha a tramitação de processos judiciais brasileiros usando apenas fontes públicas e oficiais, sem certificado e sem autenticação em dois fatores: a API Pública do DataJud (Conselho Nacional de Justiça), que traz classe, órgão e os movimentos de todas as instâncias (inclusive o recurso no tribunal superior: STJ, TST ou TSE), e o DJEN (Diário de Justiça Eletrônico Nacional), que traz as comunicações processuais com o texto da decisão e a certidão em PDF. Reúne, para um mesmo número de processo, as duas fontes numa visão única, descobre processos pelo nome da parte ou pela OAB do advogado, e monitora novidades ao longo do tempo. Não baixa autos.
+Acompanha a tramitação de processos judiciais brasileiros usando apenas fontes públicas e oficiais, sem certificado e sem autenticação em dois fatores: a API Pública do DataJud (Conselho Nacional de Justiça), que traz classe, órgão e os movimentos de todas as instâncias (inclusive o recurso no tribunal superior: STJ, TST ou TSE), e o DJEN (Diário de Justiça Eletrônico Nacional), que traz as comunicações processuais com o texto da decisão e a certidão em PDF. Quando o processo é de um tribunal que publica mais dados de forma aberta (TRE-PA, TJDFT, TRT2, TRT23), consulta também essa fonte. Reúne, para um mesmo número de processo, as fontes numa visão única, descobre processos pelo nome da parte ou pela OAB do advogado, e monitora novidades ao longo do tempo. Não baixa autos.
 }
 \seealso{
 Useful links:

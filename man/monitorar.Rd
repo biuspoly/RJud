@@ -13,7 +13,9 @@ monitorar(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ...)
 
 \item{progresso}{Se \code{TRUE} (padrao), mostra cada processo e quantas novidades achou.}
 
-\item{...}{Repassado a \code{acompanhar()}.}
+\item{...}{Repassado a \code{acompanhar()}. Sem \code{fontes}, consulta so' o DataJud e
+o DJEN: as novidades sao os movimentos, e o complemento do tribunal nao
+muda nenhum (nao vale baixar as listas dele a cada rodada).}
 }
 \value{
 Tibble de novidades (numero, fonte, data, descricao). Vazio = nada novo.

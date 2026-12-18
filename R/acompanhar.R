@@ -11,23 +11,48 @@
 #' na frente (ex. `"[STJ] Conclusao"`) e `$dados` ganha `tribunal_superior` e
 #' `classe_superior` (ver [datajud_processo()]).
 #'
+#' @section Complemento do proprio tribunal:
+#' Alguns tribunais publicam, sem chave e sem login, mais do que o DataJud e o
+#' DJEN trazem. Quando o processo e' de um deles, `acompanhar()` consulta tambem
+#' essa fonte (`fontes` com `"tribunal"`, o padrao):
+#' - **TRE-PA** (API de transparencia do PJe): `$dados` ganha `objeto`,
+#'   `polo_ativo`, `polo_passivo` (as partes, como o TRE publica) e
+#'   `transito_em_julgado`.
+#' - **TJDFT** (API publica de jurisprudencia): `$decisoes` traz os acordaos e
+#'   as decisoes do processo, com ementa, resultado, relator e orgao, mais
+#'   recente primeiro (ate' 200, de 40 em 40, o maximo que o TJDFT devolve por
+#'   vez; se houver mais, `attr(x$decisoes, "total_no_tjdft")` diz quantas).
+#' - **TRT2** e **TRT23** (listas de processos aptos a julgamento): quando o
+#'   processo esta' na lista, `$dados` ganha `aguardando` (a situacao, ex.
+#'   instrucao encerrada aguardando sentenca), `aguardando_desde`,
+#'   `aguardando_magistrado` e `aguardando_lista` (de que lista veio; a do TRT2 e'
+#'   a do ultimo mes publicado). Cada lista e' baixada uma vez por sessao.
+#'
+#' As colunas entram em `$dados` de todo processo (`NA` quando nao se aplicam).
+#' Se a fonte do tribunal falhar, essas informacoes so' nao vem: o motivo fica
+#' em `$erros` (ex. `$erros[["tjdft"]]`) e o resto do processo vem inteiro.
+#'
 #' @param numero Numero CNJ do processo.
-#' @param fontes Quais consultar: subconjunto de c("datajud","djen").
+#' @param fontes Quais consultar: subconjunto de `c("datajud", "djen",
+#'   "tribunal")`. `"tribunal"` e' o complemento do proprio tribunal, quando ele
+#'   tem (ver acima).
 #' @param ... Repassado a `djen_comunicacoes()` (ex. data_inicio).
 #' @return Objeto `rjud_processo` com `$dados`, `$movimentos` (linha do tempo
-#'   unificada), `$comunicacoes` (texto + link), `$fontes` e `$erros`.
+#'   unificada), `$comunicacoes` (texto + link), `$decisoes` (as do TJDFT;
+#'   vazia nos outros tribunais), `$fontes` e `$erros`.
 #' @examples
 #' \donttest{
 #' p <- acompanhar("1234567-89.2024.8.17.0001")
 #' p
 #' }
 #' @export
-acompanhar <- function(numero, fontes = c("datajud", "djen"), ...) {
-  fontes_a_usar <- intersect(fontes, c("datajud", "djen"))
+acompanhar <- function(numero, fontes = c("datajud", "djen", "tribunal"), ...) {
+  fontes_a_usar <- intersect(fontes, c("datajud", "djen", "tribunal"))
 
   dados <- tibble::tibble(numero = .formatar_cnj(numero),
                           tribunal = sigla_por_numero(numero) %||% NA_character_)
   comunicacoes <- tibble::tibble()
+  decisoes <- .decisoes_vazias()
   linhas_do_tempo <- list()
   fontes_usadas <- character(0)
   erros <- character(0)
@@ -76,6 +101,19 @@ acompanhar <- function(numero, fontes = c("datajud", "djen"), ...) {
       linhas_do_tempo[["djen"]] <- tibble::tibble(fonte = "djen", data = resultado_djen$data, descricao = rotulo)
     }
   }
+  if ("tribunal" %in% fontes_a_usar) {
+    dados <- merge_dados(dados, .dados_do_complemento_vazios())
+    complemento <- .complemento_do_tribunal(numero)
+    if (!is.null(complemento)) {
+      resultado_tribunal <- tryCatch(complemento$consultar(numero),
+                                     error = function(e) {erros[[complemento$nome]] <<- conditionMessage(e); NULL})
+      if (!is.null(resultado_tribunal)) {
+        fontes_usadas <- c(fontes_usadas, complemento$nome)
+        if (nrow(resultado_tribunal$dados)) dados <- merge_dados(dados, resultado_tribunal$dados)
+        if (!is.null(resultado_tribunal$decisoes)) decisoes <- resultado_tribunal$decisoes
+      }
+    }
+  }
 
   movimentos <- if (length(linhas_do_tempo)) {
     movimentos_unificados <- do.call(rbind, linhas_do_tempo)
@@ -85,7 +123,8 @@ acompanhar <- function(numero, fontes = c("datajud", "djen"), ...) {
   } else tibble::tibble()
 
   structure(list(numero = .formatar_cnj(numero), dados = dados, movimentos = movimentos,
-                 comunicacoes = comunicacoes, fontes = fontes_usadas, erros = erros),
+                 comunicacoes = comunicacoes, decisoes = decisoes, fontes = fontes_usadas,
+                 erros = erros),
             class = "rjud_processo")
 }
 
@@ -124,10 +163,22 @@ print.rjud_processo <- function(x, ...) {
   if ("tribunal_superior" %in% names(x$dados) && !is.na(x$dados$tribunal_superior[1])) {
     cat("Recurso:", x$dados$tribunal_superior[1], "-", x$dados$classe_superior[1] %||% "?", "\n")
   }
+  if ("objeto" %in% names(x$dados) && !is.na(x$dados$objeto[1])) {
+    cat("Objeto:", substr(x$dados$objeto[1], 1, 100), "\n")
+  }
+  if ("transito_em_julgado" %in% names(x$dados) && !is.na(x$dados$transito_em_julgado[1])) {
+    cat("Transito em julgado:", x$dados$transito_em_julgado[1], "\n")
+  }
+  if ("aguardando" %in% names(x$dados) && !is.na(x$dados$aguardando[1])) {
+    cat(sprintf("Aguardando: %s, desde %s (%s; %s)\n", x$dados$aguardando[1],
+                x$dados$aguardando_desde[1] %||% "?", x$dados$aguardando_magistrado[1] %||% "?",
+                x$dados$aguardando_lista[1] %||% "?"))
+  }
   cat("Fontes:", paste(x$fontes %||% "-", collapse = ", "), "\n")
   qtd_movimentos <- if (!is.null(x$movimentos)) nrow(x$movimentos) else 0
   qtd_comunicacoes <- if (!is.null(x$comunicacoes)) nrow(x$comunicacoes) else 0
   cat(sprintf("Movimentos: %d | Comunicacoes (DJEN): %d\n", qtd_movimentos, qtd_comunicacoes))
+  if (!is.null(x$decisoes) && nrow(x$decisoes)) cat(sprintf("Decisoes (TJDFT): %d\n", nrow(x$decisoes)))
   if (qtd_movimentos) {
     cat("\nUltimos movimentos:\n")
     ultimos <- utils::head(x$movimentos, 5)

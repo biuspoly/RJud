@@ -39,10 +39,21 @@
   "26" = "TJSP", "27" = "TJTO"
 )
 
+# codigo TR da Justica Eleitoral (segmento J = 6) -> UF do TRE. Mesma ordem da
+# Estadual, com 07 = DF.
+.UF_DO_TRE <- c(
+  "01" = "AC", "02" = "AL", "03" = "AP", "04" = "AM", "05" = "BA",
+  "06" = "CE", "07" = "DF", "08" = "ES", "09" = "GO", "10" = "MA",
+  "11" = "MT", "12" = "MS", "13" = "MG", "14" = "PA", "15" = "PB",
+  "16" = "PR", "17" = "PE", "18" = "PI", "19" = "RJ", "20" = "RN",
+  "21" = "RS", "22" = "RO", "23" = "RR", "24" = "SC", "25" = "SE",
+  "26" = "SP", "27" = "TO"
+)
+
 #' Infere a sigla do tribunal pelo numero unico CNJ
 #'
 #' @param numero Numero no padrao NNNNNNN-DD.AAAA.J.TR.OOOO (formatado ou nao).
-#' @return A sigla (ex. "TJPE", "TRF5", "TRT6") ou NULL se nao reconhecer.
+#' @return A sigla (ex. "TJPE", "TRF5", "TRT6", "TRE-PA") ou NULL se nao reconhecer.
 #' @examples
 #' sigla_por_numero("1234567-89.2024.8.17.0001")
 #' @export
@@ -54,7 +65,11 @@ sigla_por_numero <- function(numero) {
   if (segmento == "8") return(unname(.ESTADUAL[codigo_tribunal]))
   if (segmento == "4") return(paste0("TRF", as.integer(codigo_tribunal)))
   if (segmento == "5") return(paste0("TRT", as.integer(codigo_tribunal)))
-  if (segmento == "6") return(paste0("TRE", codigo_tribunal))
+  # "TRE-PA", como o DataJud (api_publica_tre-pa) e o DJEN escrevem.
+  if (segmento == "6") {
+    uf <- .UF_DO_TRE[codigo_tribunal]
+    return(if (is.na(uf)) NULL else paste0("TRE-", unname(uf)))
+  }
   if (segmento %in% c("1", "2", "3")) return(c("1" = "STF", "2" = "CNJ", "3" = "STJ")[[segmento]])
   NULL
 }

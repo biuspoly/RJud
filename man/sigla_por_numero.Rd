@@ -10,7 +10,7 @@ sigla_por_numero(numero)
 \item{numero}{Numero no padrao NNNNNNN-DD.AAAA.J.TR.OOOO (formatado ou nao).}
 }
 \value{
-A sigla (ex. "TJPE", "TRF5", "TRT6") ou NULL se nao reconhecer.
+A sigla (ex. "TJPE", "TRF5", "TRT6", "TRE-PA") ou NULL se nao reconhecer.
 }
 \description{
 Infere a sigla do tribunal pelo numero unico CNJ

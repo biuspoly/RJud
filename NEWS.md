@@ -1,3 +1,25 @@
+# RJud 0.8.0
+
+* Complemento do proprio tribunal: quando o processo e' de um tribunal que
+  publica mais coisas de forma aberta, `acompanhar()` (e os lotes) consulta
+  tambem a fonte dele (`fontes` ganha `"tribunal"`, ligado por padrao):
+  - TRE-PA (API de transparencia do PJe): `objeto`, `polo_ativo`,
+    `polo_passivo` e `transito_em_julgado` em `$dados`;
+  - TJDFT (API publica de jurisprudencia): `$decisoes`, com os acordaos e as
+    decisoes do processo (ementa, resultado, relator, orgao);
+  - TRT2 e TRT23 (listas de processos aptos a julgamento): `aguardando`,
+    `aguardando_desde`, `aguardando_magistrado` e `aguardando_lista`.
+  As colunas entram em `$dados` de todo processo (`NA` quando nao se aplicam).
+  Se a fonte do tribunal falhar, essas informacoes so' nao vem, e o motivo fica
+  em `$erros`.
+* O resumo de `acompanhar_lote()` ganha `transito_em_julgado`,
+  `aguardando_desde` e `n_decisoes`.
+* `monitorar()` continua consultando so' DataJud e DJEN, a menos que `fontes`
+  seja informado.
+* Correcao: processo da Justica Eleitoral falhava no DataJud, porque o RJud
+  pedia o indice `api_publica_tre14` e o certo e' `api_publica_tre-pa`.
+  `sigla_por_numero()` agora devolve `"TRE-PA"` (antes, `"TRE14"`).
+
 # RJud 0.7.0
 
 * O recurso no tribunal superior: `datajud_processo()` (e com ele `acompanhar()`

@@ -2,6 +2,7 @@ test_that("sigla_por_numero reconhece os segmentos CNJ", {
   expect_equal(sigla_por_numero("1234567-89.2024.8.17.0001"), "TJPE")  # Estadual
   expect_equal(sigla_por_numero("0000000-00.2024.4.05.0000"), "TRF5")  # Federal
   expect_equal(sigla_por_numero("0000000-00.2024.5.06.0000"), "TRT6")  # Trabalho
+  expect_equal(sigla_por_numero("0000000-00.2024.6.17.0000"), "TRE-PE")  # Eleitoral
   expect_null(sigla_por_numero("123"))                                 # numero invalido
 })
 

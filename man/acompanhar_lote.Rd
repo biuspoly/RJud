@@ -20,8 +20,12 @@ resumo (padrao \code{FALSE}).}
 }
 \value{
 Com \code{detalhado = FALSE} (padrao): uma tibble-resumo (os objetos
-completos tambem ficam em \code{attr(x, "detalhes")}). Com \code{detalhado = TRUE}:
-uma lista nomeada (por numero) de objetos \code{rjud_processo}.
+completos tambem ficam em \code{attr(x, "detalhes")}), com numero, tribunal,
+classe, superior, \code{transito_em_julgado} e \code{aguardando_desde} (do
+complemento do tribunal, ver \code{\link[=acompanhar]{acompanhar()}}; \code{NA} nos outros), quantos
+movimentos, comunicacoes e decisoes, o ultimo movimento, as fontes e as que
+deram erro. Com \code{detalhado = TRUE}: uma lista nomeada (por numero) de
+objetos \code{rjud_processo}.
 }
 \description{
 Roda \code{acompanhar()} para cada numero. Por padrao devolve UMA tabela-resumo

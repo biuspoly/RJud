@@ -18,6 +18,11 @@ Duas fontes, as duas interfaces oficiais de maquina e totalmente abertas:
 O nome do municipio vem da API de localidades do **IBGE** (publica, sem chave):
 o DataJud manda so' o codigo.
 
+Quando o processo e' de um tribunal que publica mais coisas de forma aberta, o
+RJud consulta tambem a fonte dele (ver [Complemento do proprio
+tribunal](#complemento-do-proprio-tribunal)): hoje **TRE-PA**, **TJDFT**,
+**TRT2** e **TRT23**.
+
 ## Escopo (de proposito)
 
 So a parte publica/confiavel. Nao ha download de autos — isso exigiria
@@ -26,10 +31,12 @@ O que voce ganha: **acompanhamento de tramitacao** (movimentos + comunicacoes),
 o **teor das decisoes** publicadas (texto e PDF) e dados cadastrais, cruzando as
 duas fontes.
 
-> Por que so DataJud e DJEN? Porque sao as unicas fontes que funcionam **em off,
-> sem certificado e sem 2FA, em qualquer ramo da Justica** — inclusive na Justica
-> do Trabalho, onde o webservice MNI e' fechado para advogado/empresa (so orgao
-> publico com convenio). Autos completos nao saem por aqui em ramo nenhum.
+> Por que DataJud e DJEN na base? Porque sao as unicas fontes que funcionam **em
+> off, sem certificado e sem 2FA, em qualquer ramo da Justica** — inclusive na
+> Justica do Trabalho, onde o webservice MNI e' fechado para advogado/empresa (so
+> orgao publico com convenio). As fontes de um tribunal so' entram como
+> complemento, e so' as abertas (sem chave, sem login, sem captcha). Autos
+> completos nao saem por aqui em ramo nenhum.
 
 ## Instalacao
 
@@ -52,6 +59,8 @@ p$movimentos           # linha do tempo unificada (DataJud + DJEN)
 p$comunicacoes         # comunicacoes do DJEN: data, tipo, orgao, advogados
                        # (nome + OAB, ex. "FULANO (OAB SP 405141)"), texto (teor),
                        # link (PDF), hash (certidao)
+p$decisoes             # acordaos e decisoes (so' TJDFT; vazia nos outros)
+p$erros                # a fonte que falhou e o motivo (as outras vem inteiras)
 
 # Atalho: so a linha do tempo
 movimentacoes("0000000-00.0000.8.17.0000")
@@ -93,6 +102,47 @@ Fisico), `nivel_sigilo` (0 = publico), `municipio` e `uf`. Nos superiores o
 DataJud manda o sistema como "Invalido"; o RJud deixa `NA`. Codigo de municipio
 que nao existe no IBGE (acontece) tambem fica `NA`.
 
+### Complemento do proprio tribunal
+
+Alguns tribunais publicam, sem chave e sem login, mais do que o DataJud e o
+DJEN trazem. Quando o processo e' de um deles, `acompanhar()` (e com ele
+`acompanhar_lote()`) consulta tambem essa fonte:
+
+| Tribunal | Fonte | O que acrescenta |
+|---|---|---|
+| TRE-PA | API de transparencia do PJe do TRE-PA | `objeto`, `polo_ativo`, `polo_passivo` (as partes, como o TRE publica) e `transito_em_julgado` |
+| TJDFT | API publica de jurisprudencia do TJDFT | `p$decisoes`: acordaos e decisoes do processo, com ementa, resultado, relator e orgao |
+| TRT2 | Lista mensal de processos aptos a julgamento (1o e 2o grau) | `aguardando` (a situacao), `aguardando_desde`, `aguardando_magistrado`, `aguardando_lista` |
+| TRT23 | Lista de processos aptos a julgamento | as mesmas colunas `aguardando...` |
+
+```r
+p <- acompanhar("0000000-00.0000.5.02.0000")
+p$dados$aguardando         # "Processos com instrucao processual encerrada aguardando prolacao de sentenca"
+p$dados$aguardando_desde   # "2025-03-11"
+p$dados$aguardando_lista   # "TRT2 11/2026 (1o grau)": a lista do ultimo mes publicado
+
+acompanhar("0000000-00.0000.8.07.0000")$decisoes      # TJDFT
+acompanhar("0000000-00.0000.5.02.0000", fontes = c("datajud", "djen"))   # sem o complemento
+```
+
+- As colunas entram em `p$dados` de todo processo, com `NA` quando nao se
+  aplicam (processo de outro tribunal, ou que nao esta' na lista).
+- **Se a fonte do tribunal falhar, essas informacoes so' nao vem.** O motivo
+  fica em `p$erros` (ex. `p$erros[["tjdft"]]`), aparece no resumo do console e
+  na coluna `erro` de `acompanhar_lote()`, e o resto do processo vem inteiro.
+- As listas do TRT2 (cerca de 5 MB por grau) e do TRT23 sao baixadas uma vez
+  por sessao; num lote, os outros processos usam a mesma. Lista que falhou nao
+  e' tentada de novo por 10 minutos.
+- A lista do TRT2 e' a do ultimo mes publicado: o processo pode ter sido
+  julgado depois dela. `aguardando_lista` diz de que mes e'.
+- `monitorar()` nao consulta o complemento (as novidades sao os movimentos);
+  passe `fontes` se quiser.
+
+Ficaram de fora, por ora: TJAM e TJGO (o webservice pede usuario e senha),
+TJPA (o webservice nao devolveu nenhum processo), TRT3 (a lista so' existe num
+painel do Power BI), TRT24 (a API pede token) e TRT8 (lista por mes, sem nada a
+mais por processo).
+
 ## Fluxo completo de acompanhamento
 
 Tres verbos fecham o ciclo — descobrir, acompanhar em lote e monitorar:
@@ -131,7 +181,8 @@ procs <- buscar_por_partes(c("RAZAO SOCIAL", "RAZAO SOCIAL LTDA"), todas = FALSE
 
 # 2) Acompanhar todos de uma vez -> uma tabela-resumo (1 linha por processo)
 tab <- acompanhar_lote(procs$numero)
-tab                               # tribunal, classe, superior, nº de movimentos, ultimo...
+tab                               # tribunal, classe, superior, transito, aguardando desde,
+                                  # nº de movimentos/comunicacoes/decisoes, ultimo...
 attr(tab, "detalhes")[[1]]        # objeto completo do 1º processo
 
 # 2b) Quer os objetos completos direto (como rodar acompanhar() em cada um)?
@@ -199,6 +250,7 @@ Para `datajud`/`djen` nao ha credenciamento nem certificado.
 
 - `R/tribunais.R` — registro de numeracao CNJ (sigla por numero, alias DataJud).
 - `R/fontes.R` — as duas fontes (DataJud, DJEN) e o download do PDF do teor.
+- `R/complementos.R` — as fontes de um tribunal so' (TRE-PA, TJDFT, TRT2, TRT23).
 - `R/acompanhar.R` — consolidacao das fontes e o metodo de impressao.
 - `R/lote.R` — buscar por parte (com varredura do passado), buscar por varias
   partes (afunilar ou juntar), acompanhar em lote, baixar as decisoes (texto +

@@ -4,18 +4,20 @@
 \alias{acompanhar}
 \title{Acompanha um processo reunindo as fontes publicas}
 \usage{
-acompanhar(numero, fontes = c("datajud", "djen"), ...)
+acompanhar(numero, fontes = c("datajud", "djen", "tribunal"), ...)
 }
 \arguments{
 \item{numero}{Numero CNJ do processo.}
 
-\item{fontes}{Quais consultar: subconjunto de c("datajud","djen").}
+\item{fontes}{Quais consultar: subconjunto de \code{c("datajud", "djen", "tribunal")}. \code{"tribunal"} e' o complemento do proprio tribunal, quando ele
+tem (ver acima).}
 
 \item{...}{Repassado a \code{djen_comunicacoes()} (ex. data_inicio).}
 }
 \value{
 Objeto \code{rjud_processo} com \verb{$dados}, \verb{$movimentos} (linha do tempo
-unificada), \verb{$comunicacoes} (texto + link), \verb{$fontes} e \verb{$erros}.
+unificada), \verb{$comunicacoes} (texto + link), \verb{$decisoes} (as do TJDFT;
+vazia nos outros tribunais), \verb{$fontes} e \verb{$erros}.
 }
 \description{
 Para um mesmo numero, consulta as fontes escolhidas e devolve um objeto
@@ -28,6 +30,31 @@ quando houver: os movimentos de la' aparecem na linha do tempo com a sigla
 na frente (ex. \code{"[STJ] Conclusao"}) e \verb{$dados} ganha \code{tribunal_superior} e
 \code{classe_superior} (ver \code{\link[=datajud_processo]{datajud_processo()}}).
 }
+\section{Complemento do proprio tribunal}{
+
+Alguns tribunais publicam, sem chave e sem login, mais do que o DataJud e o
+DJEN trazem. Quando o processo e' de um deles, \code{acompanhar()} consulta tambem
+essa fonte (\code{fontes} com \code{"tribunal"}, o padrao):
+\itemize{
+\item \strong{TRE-PA} (API de transparencia do PJe): \verb{$dados} ganha \code{objeto},
+\code{polo_ativo}, \code{polo_passivo} (as partes, como o TRE publica) e
+\code{transito_em_julgado}.
+\item \strong{TJDFT} (API publica de jurisprudencia): \verb{$decisoes} traz os acordaos e
+as decisoes do processo, com ementa, resultado, relator e orgao, mais
+recente primeiro (ate' 200, de 40 em 40, o maximo que o TJDFT devolve por
+vez; se houver mais, \code{attr(x$decisoes, "total_no_tjdft")} diz quantas).
+\item \strong{TRT2} e \strong{TRT23} (listas de processos aptos a julgamento): quando o
+processo esta' na lista, \verb{$dados} ganha \code{aguardando} (a situacao, ex.
+instrucao encerrada aguardando sentenca), \code{aguardando_desde},
+\code{aguardando_magistrado} e \code{aguardando_lista} (de que lista veio; a do TRT2 e'
+a do ultimo mes publicado). Cada lista e' baixada uma vez por sessao.
+}
+
+As colunas entram em \verb{$dados} de todo processo (\code{NA} quando nao se aplicam).
+Se a fonte do tribunal falhar, essas informacoes so' nao vem: o motivo fica
+em \verb{$erros} (ex. \verb{$erros[["tjdft"]]}) e o resto do processo vem inteiro.
+}
+
 \examples{
 \donttest{
 p <- acompanhar("1234567-89.2024.8.17.0001")
