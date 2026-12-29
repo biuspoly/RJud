@@ -12,7 +12,8 @@ movimentacoes(numero, ...)
 \item{...}{Repassado a \code{djen_comunicacoes()} (ex. data_inicio).}
 }
 \value{
-Uma tibble com fonte, data e descricao (mais recente primeiro).
+Uma tibble com fonte, data, data_hora, descricao e categoria (mais
+recente primeiro).
 }
 \description{
 Linha do tempo unificada de um processo (atalho)

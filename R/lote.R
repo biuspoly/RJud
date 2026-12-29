@@ -39,14 +39,17 @@
 #' @param pasta Pasta onde gravar cada janela, para retomar (padrao `NULL`, sem
 #'   gravar). So' vale com `data_inicio`. A pasta guarda os parametros da busca:
 #'   usada com outra busca (outro nome, tribunal, periodo...), da' erro em vez de
-#'   misturar. Para recomecar do zero, apague a pasta.
+#'   misturar. O tamanho da pagina (`itens`, `max_paginas`) nao conta: muda
+#'   quantos pedidos vao ao DJEN, nao o que a busca acha. Para recomecar do zero,
+#'   apague a pasta. Pasta gravada por versao anterior do RJud continua valendo.
 #' @param ... Repassado a `djen_comunicacoes()` (ex. itens, max_paginas).
-#' @return Tibble com `numero`, `tribunal`, `comunicacoes` (quantas apareceram) e
-#'   `ultima_data`, um processo por linha. Com janela que falhou,
+#' @return Tibble com `numero`, `tribunal`, `comunicacoes` (quantos atos
+#'   apareceram: o mesmo ato publicado para varios destinatarios conta uma vez) e
+#'   `ultima_data` (Date), um processo por linha. Com janela que falhou,
 #'   `attr(x, "janelas_com_falha")` lista quais.
 #' @examples
 #' \donttest{
-#' buscar_por_parte(nome = "BANCO BRADESCO S A")
+#' buscar_por_parte(nome = "BANCO BRADESCO S A", data_inicio = Sys.Date() - 1)
 #' # varredura longa que pode ser retomada
 #' buscar_por_parte(nome = "BANCO BRADESCO S A", tribunal = "TJPE",
 #'                  data_inicio = Sys.Date() - 1, janela_dias = 1,
@@ -79,12 +82,9 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, advogado = NULL, uf_oab = 
     data_inicio <- as.Date(data_inicio)
     data_fim <- as.Date(data_fim)
     if (!is.null(pasta)) {
-      extras <- list(...)
       parametros_da_busca <- list(nome = nome, oab = oab, advogado = advogado, uf_oab = uf_oab,
                                   tribunal = tribunal, data_inicio = as.character(data_inicio),
-                                  janela_dias = as.numeric(janela_dias),
-                                  itens = as.numeric(extras$itens %||% 50),
-                                  max_paginas = as.numeric(extras$max_paginas %||% 50))
+                                  janela_dias = as.numeric(janela_dias))
       data_fim <- .preparar_pasta_da_busca(pasta, parametros_da_busca, data_fim,
                                            data_fim_informada = data_fim_informada)
     }
@@ -158,27 +158,39 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, advogado = NULL, uf_oab = 
   processos
 }
 
-# Um processo por linha, a partir das comunicacoes de todas as janelas.
+.processos_vazios <- function() {
+  tibble::tibble(numero = character(0), tribunal = character(0),
+                 comunicacoes = integer(0), ultima_data = .data_vazia(0))
+}
+
+# Um processo por linha, a partir das comunicacoes de todas as janelas. So' o numero
+# e a data importam aqui (janelas gravadas por versoes diferentes tem outras colunas).
 .resumir_por_processo <- function(comunicacoes_coletadas) {
   comunicacoes_coletadas <- comunicacoes_coletadas[
     vapply(comunicacoes_coletadas, function(tabela) !is.null(tabela) && nrow(tabela) > 0, logical(1))]
-  if (!length(comunicacoes_coletadas)) {
-    return(tibble::tibble(numero = character(0), tribunal = character(0),
-                          comunicacoes = integer(0), ultima_data = character(0)))
-  }
-  comunicacoes_todas <- do.call(rbind, comunicacoes_coletadas)
-  comunicacoes_todas <- comunicacoes_todas[!is.na(comunicacoes_todas$numero) &
-                                             nzchar(comunicacoes_todas$numero), ]
-  numeros_unicos <- unique(comunicacoes_todas$numero)
+  if (!length(comunicacoes_coletadas)) return(.processos_vazios())
+  numeros <- unlist(lapply(comunicacoes_coletadas, function(tabela) as.character(tabela$numero)))
+  datas <- do.call(c, lapply(comunicacoes_coletadas, function(tabela) .como_data(tabela$data)))
+  tem_numero <- !is.na(numeros) & nzchar(numeros)
+  numeros <- numeros[tem_numero]
+  datas <- datas[tem_numero]
+  numeros_unicos <- unique(numeros)
   tibble::tibble(
     numero = numeros_unicos,
-    tribunal = vapply(numeros_unicos, function(numero) sigla_por_numero(numero) %||% NA_character_, character(1)),
-    comunicacoes = vapply(numeros_unicos, function(numero) sum(comunicacoes_todas$numero == numero), integer(1)),
-    ultima_data = vapply(numeros_unicos, function(numero) {
-      datas_do_processo <- comunicacoes_todas$data[comunicacoes_todas$numero == numero]
-      substr(max(datas_do_processo, na.rm = TRUE), 1, 10)
-    }, character(1))
+    tribunal = unname(vapply(numeros_unicos, function(numero) sigla_por_numero(numero) %||% NA_character_, character(1))),
+    comunicacoes = unname(vapply(numeros_unicos, function(numero) sum(numeros == numero), integer(1))),
+    ultima_data = .ultimo_dia(datas, numeros, numeros_unicos)
   )
+}
+
+# O dia mais recente de cada numero (NA quando nenhum dia do numero e' conhecido).
+.ultimo_dia <- function(datas, numeros, numeros_unicos) {
+  dias <- vapply(numeros_unicos, function(numero) {
+    dias_do_numero <- as.numeric(datas[numeros == numero])
+    dias_do_numero <- dias_do_numero[!is.na(dias_do_numero)]
+    if (length(dias_do_numero)) max(dias_do_numero) else NA_real_
+  }, numeric(1))
+  as.Date(unname(dias), origin = "1970-01-01")
 }
 
 # Cria a pasta da busca ou confere que ela e' desta mesma busca. Devolve o
@@ -211,10 +223,23 @@ buscar_por_parte <- function(nome = NULL, oab = NULL, advogado = NULL, uf_oab = 
 # Le a janela gravada; arquivo ausente ou ilegivel = NULL (a janela e' buscada de novo).
 .ler_janela_gravada <- function(arquivo_janela) {
   if (is.null(arquivo_janela) || !file.exists(arquivo_janela)) return(NULL)
-  tryCatch(readRDS(arquivo_janela), error = function(e) {
+  janela <- tryCatch(readRDS(arquivo_janela), error = function(e) {
     unlink(arquivo_janela)
     NULL
   })
+  .comunicacoes_de_versao_anterior(janela)
+}
+
+# Janela gravada ate' a versao 0.8.0: data em texto, texto sem limpar e o mesmo ato em
+# varias linhas. Fica como a desta versao (sem pedir nada ao DJEN de novo).
+.comunicacoes_de_versao_anterior <- function(comunicacoes) {
+  if (is.null(comunicacoes) || !nrow(comunicacoes) || "copias" %in% names(comunicacoes) ||
+      !"texto" %in% names(comunicacoes)) {
+    return(comunicacoes)
+  }
+  comunicacoes$data <- .como_data(comunicacoes$data)
+  comunicacoes$texto <- .limpar_texto(comunicacoes$texto)
+  .juntar_mesmo_ato(comunicacoes)
 }
 
 .gravar_janela <- function(comunicacoes_janela, arquivo_janela) {
@@ -298,9 +323,7 @@ buscar_por_partes <- function(nomes = NULL, advogados = NULL, tribunal = NULL,
   }
   numeros_por_criterio <- lapply(achados_por_criterio, function(achado) achado$numero)
   numeros_comuns <- if (todas) Reduce(intersect, numeros_por_criterio) else Reduce(union, numeros_por_criterio)
-  tabela_vazia <- tibble::tibble(numero = character(0), tribunal = character(0),
-                                 comunicacoes = integer(0), ultima_data = character(0))
-  if (!length(numeros_comuns)) return(tabela_vazia)
+  if (!length(numeros_comuns)) return(.processos_vazios())
   achados_juntos <- do.call(rbind, achados_por_criterio)
   achados_juntos <- achados_juntos[achados_juntos$numero %in% numeros_comuns, ]
   numeros_unicos <- unique(achados_juntos$numero)
@@ -308,7 +331,7 @@ buscar_por_partes <- function(nomes = NULL, advogados = NULL, tribunal = NULL,
     numero = numeros_unicos,
     tribunal = unname(vapply(numeros_unicos, function(numero) achados_juntos$tribunal[achados_juntos$numero == numero][1], character(1))),
     comunicacoes = unname(vapply(numeros_unicos, function(numero) sum(achados_juntos$comunicacoes[achados_juntos$numero == numero]), integer(1))),
-    ultima_data = unname(vapply(numeros_unicos, function(numero) max(achados_juntos$ultima_data[achados_juntos$numero == numero], na.rm = TRUE), character(1)))
+    ultima_data = .ultimo_dia(.como_data(achados_juntos$ultima_data), achados_juntos$numero, numeros_unicos)
   )
 }
 
@@ -327,11 +350,12 @@ buscar_por_partes <- function(nomes = NULL, advogados = NULL, tribunal = NULL,
 #' @param ... Repassado a `acompanhar()`.
 #' @return Com `detalhado = FALSE` (padrao): uma tibble-resumo (os objetos
 #'   completos tambem ficam em `attr(x, "detalhes")`), com numero, tribunal,
-#'   classe, superior, `transito_em_julgado` e `aguardando_desde` (do
-#'   complemento do tribunal, ver [acompanhar()]; `NA` nos outros), quantos
-#'   movimentos, comunicacoes e decisoes, o ultimo movimento, as fontes e as que
-#'   deram erro. Com `detalhado = TRUE`: uma lista nomeada (por numero) de
-#'   objetos `rjud_processo`.
+#'   classe, superior, `transito_em_julgado` (Date: o do DataJud, em qualquer
+#'   tribunal, ou o do complemento do TRE-PA), `aguardando_desde` (Date, do
+#'   complemento do TRT2/TRT23; `NA` nos outros), quantos movimentos,
+#'   comunicacoes e decisoes, o ultimo movimento (`ultimo_mov_data` e' Date), as
+#'   fontes e as que deram erro. Com `detalhado = TRUE`: uma lista nomeada (por
+#'   numero) de objetos `rjud_processo`.
 #' @examples
 #' \donttest{
 #' tab  <- acompanhar_lote(c("1234567-89.2024.8.17.0001"))                     # resumo
@@ -367,12 +391,12 @@ acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, progresso = T
       superior = if ("tribunal_superior" %in% names(processo$dados) && !is.na(processo$dados$tribunal_superior[1])) {
         paste(processo$dados$tribunal_superior[1], "-", processo$dados$classe_superior[1] %||% "?")
       } else NA_character_,
-      transito_em_julgado = .coluna_dos_dados(processo, "transito_em_julgado"),
-      aguardando_desde = .coluna_dos_dados(processo, "aguardando_desde"),
+      transito_em_julgado = .data_dos_dados(processo, "transito_em_julgado"),
+      aguardando_desde = .data_dos_dados(processo, "aguardando_desde"),
       n_movimentos = if (!is.null(processo$movimentos)) nrow(processo$movimentos) else 0L,
       n_comunicacoes = if (!is.null(processo$comunicacoes)) nrow(processo$comunicacoes) else 0L,
       n_decisoes = if (!is.null(processo$decisoes)) nrow(processo$decisoes) else 0L,
-      ultimo_mov_data = if (!is.null(ultimo_movimento)) substr(ultimo_movimento$data %||% "", 1, 10) else NA_character_,
+      ultimo_mov_data = if (!is.null(ultimo_movimento)) .como_data(ultimo_movimento$data)[1] else .data_vazia(),
       ultimo_mov = if (!is.null(ultimo_movimento)) substr(ultimo_movimento$descricao %||% "", 1, 120) else NA_character_,
       fontes = paste(processo$fontes %||% "-", collapse = ","),
       erro = if (length(processo$erros)) paste(names(processo$erros), collapse = ",") else NA_character_
@@ -383,9 +407,10 @@ acompanhar_lote <- function(numeros, pausa = 1, detalhado = FALSE, progresso = T
   tabela_resumo
 }
 
-# Valor de uma coluna de $dados, ou NA se o processo nao tem a coluna.
-.coluna_dos_dados <- function(processo, coluna) {
-  if (coluna %in% names(processo$dados)) as.character(processo$dados[[coluna]][1] %||% NA_character_) else NA_character_
+# Data de uma coluna de $dados, ou NA se o processo nao tem a coluna.
+.data_dos_dados <- function(processo, coluna) {
+  if (!coluna %in% names(processo$dados)) return(.data_vazia())
+  .como_data(processo$dados[[coluna]][1])
 }
 
 #' Baixa as decisoes publicadas (texto e/ou PDF) de uma lista de processos
@@ -468,14 +493,17 @@ baixar_decisoes <- function(numeros, pasta, pdf = TRUE, texto = TRUE, pausa = 1,
 #' @param ... Repassado a `acompanhar()`. Sem `fontes`, consulta so' o DataJud e
 #'   o DJEN: as novidades sao os movimentos, e o complemento do tribunal nao
 #'   muda nenhum (nao vale baixar as listas dele a cada rodada).
-#' @return Tibble de novidades (numero, fonte, data, descricao). Vazio = nada novo.
+#' @return Tibble de novidades (numero, fonte, data, data_hora, descricao e
+#'   categoria). Vazio = nada novo. O arquivo de estado gravado por versao
+#'   anterior do RJud continua valendo: os movimentos ja' vistos nao voltam como
+#'   novidade.
 #' @examples
 #' \donttest{
 #' monitorar("1234567-89.2024.8.17.0001", arquivo = file.path(tempdir(), "estado.rds"))
 #' }
 #' @export
 monitorar <- function(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ...) {
-  estado <- if (file.exists(arquivo)) readRDS(arquivo) else list()
+  estado <- if (file.exists(arquivo)) .estado_atualizado(readRDS(arquivo)) else .estado_novo()
   numeros <- unique(numeros)
   novidades <- list()
   argumentos <- list(...)
@@ -488,7 +516,10 @@ monitorar <- function(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ..
       .passo(progresso, indice, length(numeros), sprintf("processo %s: 0 novidades", .formatar_cnj(numero)))
       next
     }
-    chaves_atuais <- paste(processo$movimentos$fonte, processo$movimentos$data, processo$movimentos$descricao)
+    movimentos_atuais <- processo$movimentos
+    chaves_atuais <- .chave_do_movimento(movimentos_atuais$fonte, .como_data(movimentos_atuais$data),
+                                         movimentos_atuais$data_hora %||% .data_hora_vazia(nrow(movimentos_atuais)),
+                                         movimentos_atuais$descricao)
     chaves_vistas <- estado[[digitos]] %||% character(0)
     eh_novo <- !(chaves_atuais %in% chaves_vistas)
     if (any(eh_novo)) {
@@ -506,5 +537,41 @@ monitorar <- function(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ..
     return(tibble::tibble())
   }
   tabela_novidades <- tibble::as_tibble(do.call(rbind, novidades))
-  tabela_novidades[, c("numero", "fonte", "data", "descricao")]
+  tabela_novidades[, intersect(c("numero", "fonte", "data", "data_hora", "descricao", "categoria"),
+                               names(tabela_novidades))]
+}
+
+# O estado do monitorar(): por processo (digitos do numero), as chaves dos movimentos
+# ja' vistos. A versao das chaves fica num atributo.
+.VERSAO_DAS_CHAVES <- 2L
+
+.estado_novo <- function() structure(list(), versao_das_chaves = .VERSAO_DAS_CHAVES)
+
+# A chave de um movimento: fonte, quando e descricao. "Quando" e' o dia e a hora
+# (DataJud) ou so' o dia (DJEN), num formato so', qualquer que seja o que a fonte mandou.
+.chave_do_movimento <- function(fonte, data, data_hora, descricao) {
+  quando <- format(data, "%Y-%m-%d")
+  com_hora <- !is.na(data_hora)
+  quando[com_hora] <- format(data_hora[com_hora], "%Y-%m-%d %H:%M:%S")
+  paste(fonte, quando, descricao)
+}
+
+# Ate' a versao 0.8.0, a chave levava a data como a fonte mandou ("datajud
+# 2024-01-01T10:00:00.000Z Distribuicao"). Ela vira a chave de agora, para os
+# movimentos ja' vistos nao voltarem como novidade.
+.estado_atualizado <- function(estado) {
+  if (identical(attr(estado, "versao_das_chaves"), .VERSAO_DAS_CHAVES)) return(estado)
+  for (digitos in names(estado)) estado[[digitos]] <- .chaves_de_agora(estado[[digitos]])
+  attr(estado, "versao_das_chaves") <- .VERSAO_DAS_CHAVES
+  estado
+}
+
+.chaves_de_agora <- function(chaves_antigas) {
+  if (!length(chaves_antigas)) return(character(0))
+  fonte <- sub(" .*$", "", chaves_antigas)
+  depois_da_fonte <- sub("^[^ ]* ", "", chaves_antigas)
+  data_como_veio <- sub(" .*$", "", depois_da_fonte)
+  descricao <- ifelse(grepl(" ", depois_da_fonte, fixed = TRUE), sub("^[^ ]* ", "", depois_da_fonte), "")
+  datas <- .ler_datas(data_como_veio)
+  .chave_do_movimento(fonte, datas$data, datas$data_hora, descricao)
 }

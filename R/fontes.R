@@ -45,7 +45,7 @@ datajud_apikey <- function() {
 #' Le na wiki do CNJ a chave vigente do DataJud
 #'
 #' O CNJ publica a chave publica do DataJud em
-#' <https://datajud-wiki.cnj.jus.br/api-publica/acesso> e a troca de tempos em
+#' <https://datajud-wiki.cnj.jus.br/api-publica/acesso/> e a troca de tempos em
 #' tempos. Esta funcao le a pagina, confere o formato da chave e passa a usa-la
 #' nesta sessao. Com `gravar = TRUE`, guarda tambem na pasta de cache do
 #' usuario (`tools::R_user_dir("RJud", "cache")`), para as proximas sessoes.
@@ -72,7 +72,7 @@ datajud_apikey_atualizar <- function(gravar = TRUE) {
 .rjud_estado <- new.env(parent = emptyenv())
 
 .datajud_wiki_url <- function() {
-  Sys.getenv("DATAJUD_WIKI_URL", unset = "https://datajud-wiki.cnj.jus.br/api-publica/acesso")
+  Sys.getenv("DATAJUD_WIKI_URL", unset = "https://datajud-wiki.cnj.jus.br/api-publica/acesso/")
 }
 
 .arquivo_da_chave <- function() {
@@ -214,6 +214,13 @@ datajud_apikey_atualizar <- function(gravar = TRUE) {
 #' e' uma consulta a mais, na mesma API. Os movimentos de la' entram com
 #' `grau = "SUP"`. Se essa consulta falhar, sai um aviso e o resto continua.
 #'
+#' O processo da Justica Federal de Minas Gerais de antes de 19/08/2022 tem
+#' numero do TRF1 (`4.01.38xx`), mas tramita no TRF6 desde entao, e o DataJud
+#' tem um registro em cada tribunal (muitos, so' no TRF6). Para esses numeros, a
+#' busca vai aos dois, o TRF6 primeiro, e junta os movimentos; o cadastro e' o
+#' do TRF6 quando ele tem o processo. Se um dos dois falhar, sai um aviso e o
+#' outro vem.
+#'
 #' O municipio do orgao julgador vem como codigo do IBGE no DataJud; o nome e a
 #' UF saem da API de localidades do IBGE (publica, sem chave), uma consulta por
 #' municipio por sessao. Codigo que nao e' de municipio, ou IBGE fora do ar,
@@ -223,6 +230,20 @@ datajud_apikey_atualizar <- function(gravar = TRUE) {
 #' a chave vigente na wiki do CNJ, tenta de novo e, se ela funcionar, passa a
 #' usa-la e a guarda para as proximas sessoes (ver [datajud_apikey_atualizar()]).
 #'
+#' @section Datas:
+#' `data` e' o dia (Date) e `data_hora`, o dia e a hora (POSIXct), como o
+#' tribunal escreveu. O RJud nao converte fuso: o "Z" que o DataJud poe na hora
+#' nem sempre e' UTC (na maioria dos tribunais, e' a hora de Brasilia com o
+#' rotulo errado), e converter mudaria o dia de movimentos da madrugada. A hora
+#' sai no fuso fixo de Brasilia (-03:00).
+#'
+#' @section Categorias:
+#' `ato_de` (Magistrado ou Serventuario) e `categoria` (Decisao, Julgamento,
+#' Despacho, Escrivao/Diretor de Secretaria...) vem da tabela de movimentos do
+#' CNJ pelo codigo do movimento (ver [tpu_movimentos()]); codigo que nao esta' la'
+#' fica com `NA`. Para ver so' os atos do juiz:
+#' `subset(x$movimentos, ato_de == "Magistrado")`.
+#'
 #' @param numero Numero CNJ do processo.
 #' @param apikey Chave da API. Sem informar, usa [datajud_apikey()] e se
 #'   atualiza sozinha quando o CNJ troca a chave; informada, e' usada como veio.
@@ -230,28 +251,51 @@ datajud_apikey_atualizar <- function(gravar = TRUE) {
 #' @param superior Procurar tambem o recurso no tribunal superior (padrao `TRUE`).
 #' @return Lista com `$dados` e `$movimentos`. `$dados` tem 1 linha: numero,
 #'   tribunal, classe, orgao_julgador, grau (as instancias encontradas, ex.
-#'   "G1, G2, SUP"), data_ajuizamento, sistema (PJe, SAJ, eproc...), formato
-#'   (Eletronico ou Fisico), nivel_sigilo (0 = publico), municipio e uf do
-#'   orgao julgador, tribunal_superior e classe_superior (o recurso no tribunal
-#'   superior, `NA` se nao houver). `$movimentos` e' uma tibble com data, codigo,
-#'   descricao, grau e tribunal.
+#'   "G1, G2, SUP"), data_ajuizamento (Date), sistema (PJe, SAJ, eproc...),
+#'   formato (Eletronico ou Fisico), nivel_sigilo (0 = publico), municipio e uf
+#'   do orgao julgador, tribunal_superior e classe_superior (o recurso no
+#'   tribunal superior, `NA` se nao houver) e transito_em_julgado (Date: o dia do
+#'   ultimo movimento "Transito em julgado", codigo 848 da tabela do CNJ, em
+#'   qualquer instancia; `NA` se nao houver). `$movimentos` e' uma tibble com
+#'   data, data_hora, codigo, descricao, ato_de, categoria, grau e tribunal, do
+#'   mais recente para o mais antigo.
 #' @examples
 #' \donttest{
-#' datajud_processo("1234567-89.2024.8.17.0001")
+#' processo <- datajud_processo("1234567-89.2024.8.17.0001")
+#' subset(processo$movimentos, ato_de == "Magistrado")
 #' }
 #' @export
 datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4, superior = TRUE) {
   chave_automatica <- missing(apikey)
-  alias_datajud <- .datajud_alias(numero)
-  if (is.null(alias_datajud)) stop("Nao identifiquei o tribunal pelo numero informado.")
-  busca <- .datajud_buscar(alias_datajud, numero, apikey, chave_automatica, tentativas)
-  ocorrencias <- busca$ocorrencias
+  aliases_de_origem <- .datajud_aliases(numero)
+  if (!length(aliases_de_origem)) stop("Nao identifiquei o tribunal pelo numero informado.")
+
+  # Na Justica Federal de Minas sao dois indices (TRF6 e TRF1); nos outros, um.
+  ocorrencias <- list()
+  falhas <- list()
+  chave_em_uso <- apikey
+  for (alias_datajud in aliases_de_origem) {
+    busca <- tryCatch(.datajud_buscar(alias_datajud, numero, chave_em_uso, chave_automatica, tentativas),
+                      error = function(e) e)
+    if (inherits(busca, "error")) {
+      falhas[[alias_datajud]] <- busca
+      next
+    }
+    chave_em_uso <- busca$apikey
+    ocorrencias <- c(ocorrencias, busca$ocorrencias)
+  }
+  if (length(falhas) == length(aliases_de_origem)) stop(falhas[[1]])
+  for (alias_datajud in names(falhas)) {
+    warning(sprintf("Nao consegui consultar o %s (%s); os movimentos de la' podem faltar.",
+                    toupper(sub("api_publica_", "", alias_datajud)), conditionMessage(falhas[[alias_datajud]])),
+            call. = FALSE)
+  }
 
   alias_superior <- if (isTRUE(superior)) .datajud_alias_superior(numero) else NULL
   ocorrencias_superior <- list()
   if (!is.null(alias_superior)) {
     ocorrencias_superior <- tryCatch(
-      .datajud_buscar(alias_superior, numero, busca$apikey, chave_automatica, tentativas)$ocorrencias,
+      .datajud_buscar(alias_superior, numero, chave_em_uso, chave_automatica, tentativas)$ocorrencias,
       error = function(e) {
         warning(sprintf("Nao consegui consultar o %s (%s); os movimentos do recurso podem faltar.",
                         toupper(sub("api_publica_", "", alias_superior)), conditionMessage(e)),
@@ -263,7 +307,7 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4, 
   todas_as_ocorrencias <- c(ocorrencias, ocorrencias_superior)
   if (!length(todas_as_ocorrencias)) {
     return(list(dados = tibble::tibble(numero = .formatar_cnj(numero)),
-                movimentos = tibble::tibble()))
+                movimentos = .movimentos_vazios()))
   }
   # O DataJud pode devolver MAIS DE UM documento para o mesmo numero (um por
   # grau/instancia: 1o grau no TJ, recurso no TR). Pega o cadastro do 1o do
@@ -276,42 +320,73 @@ datajud_processo <- function(numero, apikey = datajud_apikey(), tentativas = 4, 
   recurso <- if (length(ocorrencias_superior)) ocorrencias_superior[[1]]$`_source` else NULL
   # Nome diferente da coluna: dentro de tibble(), "municipio" ja' seria a coluna criada.
   lugar_do_orgao <- .municipio_ibge(.primeiro_codigo_ibge(ocorrencias))
+  movimentos <- .movimentos_das_ocorrencias(todas_as_ocorrencias)
   dados <- tibble::tibble(
     numero = .formatar_cnj(numero),
     tribunal = cadastro$tribunal %||% sigla_por_numero(numero) %||% NA_character_,
     classe = cadastro$classe$nome %||% NA_character_,
     orgao_julgador = cadastro$orgaoJulgador$nome %||% NA_character_,
     grau = if (length(graus)) paste(graus, collapse = ", ") else NA_character_,
-    data_ajuizamento = cadastro$dataAjuizamento %||% NA_character_,
+    data_ajuizamento = .ler_datas(cadastro$dataAjuizamento %||% NA_character_)$data,
     sistema = .nome_da_tabela(cadastro$sistema),
     formato = .nome_da_tabela(cadastro$formato),
     nivel_sigilo = as.integer(cadastro$nivelSigilo %||% NA_integer_),
     municipio = lugar_do_orgao$nome,
     uf = lugar_do_orgao$uf,
     tribunal_superior = recurso$tribunal %||% NA_character_,
-    classe_superior = recurso$classe$nome %||% NA_character_
+    classe_superior = recurso$classe$nome %||% NA_character_,
+    transito_em_julgado = .dia_do_ultimo(movimentos, .CODIGO_TRANSITO_EM_JULGADO)
   )
+  list(dados = dados, movimentos = movimentos)
+}
+
+# Os movimentos de todas as ocorrencias numa tibble so', sem repetidos, do mais
+# recente para o mais antigo. O mesmo movimento em dois indices (o processo de
+# Minas no TRF1 e no TRF6) fica uma vez, com o tribunal do primeiro.
+.movimentos_das_ocorrencias <- function(ocorrencias) {
   movimentos_por_ocorrencia <- list()
-  for (ocorrencia in todas_as_ocorrencias) {
+  for (ocorrencia in ocorrencias) {
     dados_ocorrencia <- ocorrencia$`_source`
     movimentos_brutos <- dados_ocorrencia$movimentos %||% list()
     if (!length(movimentos_brutos)) next
     movimentos_por_ocorrencia[[length(movimentos_por_ocorrencia) + 1]] <- tibble::tibble(
-      data = vapply(movimentos_brutos, function(movimento) movimento$dataHora %||% NA_character_, character(1)),
+      data_como_veio = vapply(movimentos_brutos, function(movimento) as.character(movimento$dataHora %||% NA_character_), character(1)),
       codigo = vapply(movimentos_brutos, function(movimento) as.character(movimento$codigo %||% NA), character(1)),
       descricao = vapply(movimentos_brutos, function(movimento) movimento$nome %||% NA_character_, character(1)),
       grau = dados_ocorrencia$grau %||% NA_character_,
       tribunal = dados_ocorrencia$tribunal %||% NA_character_
     )
   }
-  movimentos <- if (length(movimentos_por_ocorrencia)) {
-    movimentos_juntos <- do.call(rbind, movimentos_por_ocorrencia)
-    movimentos_juntos <- movimentos_juntos[!duplicated(movimentos_juntos[, c("data", "codigo", "descricao", "grau")]), ]
-    movimentos_juntos <- movimentos_juntos[order(movimentos_juntos$data, decreasing = TRUE), ]
-    rownames(movimentos_juntos) <- NULL
-    tibble::as_tibble(movimentos_juntos)
-  } else tibble::tibble()
-  list(dados = dados, movimentos = movimentos)
+  if (!length(movimentos_por_ocorrencia)) return(.movimentos_vazios())
+  juntos <- do.call(rbind, movimentos_por_ocorrencia)
+  juntos <- juntos[!duplicated(juntos[, c("data_como_veio", "codigo", "descricao", "grau")]), ]
+  datas <- .ler_datas(juntos$data_como_veio)
+  categorias <- .categorias_dos_codigos(juntos$codigo)
+  movimentos <- tibble::tibble(
+    data = datas$data,
+    data_hora = datas$data_hora,
+    codigo = juntos$codigo,
+    descricao = juntos$descricao,
+    ato_de = categorias$ato_de,
+    categoria = categorias$categoria,
+    grau = juntos$grau,
+    tribunal = juntos$tribunal
+  )
+  movimentos[order(movimentos$data, movimentos$data_hora, decreasing = TRUE, na.last = TRUE), ]
+}
+
+# Sem movimento, as mesmas colunas: o filtro por ato_de ou categoria funciona igual.
+.movimentos_vazios <- function() {
+  tibble::tibble(data = .data_vazia(0), data_hora = .data_hora_vazia(0), codigo = character(0),
+                 descricao = character(0), ato_de = character(0), categoria = character(0),
+                 grau = character(0), tribunal = character(0))
+}
+
+# O dia do movimento mais recente com o codigo, ou NA.
+.dia_do_ultimo <- function(movimentos, codigo) {
+  if (!nrow(movimentos)) return(.data_vazia())
+  dias <- movimentos$data[!is.na(movimentos$codigo) & movimentos$codigo == codigo & !is.na(movimentos$data)]
+  if (!length(dias)) .data_vazia() else max(dias)
 }
 
 # Uma busca pelo numero num indice do DataJud (o do tribunal ou o do superior).
@@ -456,10 +531,29 @@ classificar_decisao <- function(documento, texto) {
 #' social), OAB. Traz as comunicacoes (intimacoes/citacoes) COM o texto inteiro
 #' da decisao e o link do PDF - nao os autos.
 #'
-#' Colunas devolvidas: data, tribunal, numero, tipo, documento, decisao
+#' Colunas devolvidas: data (Date), tribunal, numero, tipo, documento, decisao
 #' (classificacao heuristica do ato, ver `classificar_decisao`), classe, orgao,
 #' advogados (nome + OAB, ex. "FULANO (OAB SP 405141)"), texto (teor), link (PDF),
-#' hash (para a certidao) e id.
+#' hash (para a certidao), id e copias.
+#'
+#' @section O mesmo ato em mais de uma linha:
+#' O DJEN publica uma comunicacao por destinatario: o mesmo ato (mesmo
+#' processo, dia e texto) pode vir em varias linhas, cada uma com seu `id` e
+#' seu `hash`. Em 29/12/2026, num dia de comunicacoes de um banco, 7 atos
+#' vieram em 18 linhas. Com `juntar_mesmo_ato = TRUE` (padrao), essas linhas
+#' viram uma: ficam o `id`, o `hash` e o `link` da primeira, os `advogados` de
+#' todas, e `copias` diz quantas linhas o DJEN tinha. Linha sem texto nunca e'
+#' juntada. Com `FALSE`, vem uma linha por comunicacao, como o DJEN publica
+#' (`copias` = 1).
+#'
+#' @section Texto:
+#' O `texto` vem limpo: o HTML que alguns tribunais mandam (tabelas, negrito)
+#' vira texto corrido, com as quebras de linha no lugar dos paragrafos, e o
+#' link vira o texto dele com o endereco entre parenteses; as entidades
+#' (`&atilde;`) viram os caracteres; e saem os caracteres invisiveis (hifen
+#' oculto, marcas de direcao, espaco de largura zero), os de controle e o espaco
+#' das pontas. Em 29/12/2026, em 14.762 comunicacoes de 55 tribunais, nao sobrou
+#' tag, entidade nem caractere invisivel.
 #'
 #' @param numero,nome,oab,tribunal Filtros (use pelo menos um).
 #' @param advogado Nome do advogado (filtro `nomeAdvogado`). Util quando a parte
@@ -467,28 +561,49 @@ classificar_decisao <- function(documento, texto) {
 #' @param uf_oab UF da OAB do advogado (vai no filtro `ufOab`, junto com `oab`).
 #'   NAO e' o estado do processo - para filtrar o tribunal use `tribunal`.
 #' @param data_inicio,data_fim "YYYY-MM-DD" (opcional).
-#' @param itens,max_paginas Paginacao.
+#' @param itens Comunicacoes por pagina, de 5 a 1000 (padrao 1000, o maximo que
+#'   o DJEN atende: em 29/12/2026, 1000 por pagina vieram em menos de um segundo,
+#'   e 2000 deram erro). Pagina maior, menos pedidos ao DJEN, que limita o numero
+#'   de pedidos (cabecalho `X-RateLimit-Limit: 20`).
+#' @param max_paginas Limite de paginas por consulta (padrao 50).
 #' @param tentativas Quantas vezes insistir em 429/5xx (padrao 4).
 #' @param progresso Se `TRUE`, mostra uma mensagem por pagina (padrao `FALSE` --
 #'   util para nome generico que pagina muito; fica quieto dentro da varredura).
+#' @param juntar_mesmo_ato Juntar numa linha o mesmo ato publicado para varios
+#'   destinatarios (padrao `TRUE`; ver acima).
 #' @return Uma tibble de comunicacoes. Se o DJEN recusou alguma pagina (HTTP
 #'   diferente de 200, depois das novas tentativas), a tibble traz so' o que veio
 #'   antes e o atributo `attr(x, "falha")` diz onde parou; sem falha, o atributo
-#'   nao existe. Se parou em `max_paginas` com a ultima pagina cheia (o DJEN
-#'   provavelmente tinha mais), `attr(x, "limite_paginas")` traz o limite.
+#'   nao existe. Se parou em `max_paginas` antes de vir tudo (o DJEN informa o
+#'   total; sem o total, quando a ultima pagina veio cheia),
+#'   `attr(x, "limite_paginas")` traz o limite.
+#' @section Mais de 10 mil comunicacoes:
+#' O DJEN conta ate' 10 mil e nao entrega muito alem disso numa consulta: em
+#' 29/12/2026, um dia com 10.981 comunicacoes veio inteiro, e uma semana do
+#' mesmo banco deu erro na pagina 11. Quando isso acontece, `attr(x, "falha")`
+#' diz que o limite foi alcancado; divida o periodo (ou use [buscar_por_parte()],
+#' que consulta por janelas) ou filtre o tribunal.
 #' @examples
 #' \donttest{
-#' djen_comunicacoes(nome = "BANCO BRADESCO S A")
+#' ontem <- format(Sys.Date() - 1)
+#' djen_comunicacoes(nome = "BANCO BRADESCO S A", data_inicio = ontem, data_fim = ontem)
 #' }
 #' @export
 djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = NULL,
                               advogado = NULL, tribunal = NULL, data_inicio = NULL,
-                              data_fim = NULL, itens = 50, max_paginas = 50,
-                              tentativas = 4, progresso = FALSE) {
+                              data_fim = NULL, itens = 1000, max_paginas = 50,
+                              tentativas = 4, progresso = FALSE, juntar_mesmo_ato = TRUE) {
+  # Abaixo de 5 o DJEN serve 5 assim mesmo, e a contagem das paginas sairia errada.
+  if (!is.numeric(itens) || length(itens) != 1 || is.na(itens) ||
+      itens < 5 || itens > .DJEN_MAXIMO_POR_PAGINA) {
+    stop(sprintf("`itens` vai de 5 a %d: o DJEN nao atende paginas maiores.", .DJEN_MAXIMO_POR_PAGINA),
+         call. = FALSE)
+  }
   url_base <- .djen_base_url()
   itens_coletados <- list()
   falha <- NULL
   parou_no_limite <- FALSE
+  total_no_djen <- NA_real_
   pagina <- 1
   repeat {
     if (pagina > max_paginas) {
@@ -518,16 +633,26 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
                         httr2::resp_status(resposta)))
       }
       falha <- sprintf("DJEN HTTP %s na pagina %d", httr2::resp_status(resposta), pagina)
+      if (length(itens_coletados) >= .DJEN_TETO_DA_CONTAGEM) {
+        falha <- sprintf("%s, depois de %d comunicacoes: o DJEN nao entrega muito mais que %d por consulta; divida o periodo ou filtre o tribunal",
+                         falha, length(itens_coletados), .DJEN_TETO_DA_CONTAGEM)
+      }
       break
     }
     json <- .resp_json_tolerante(resposta)$json
+    # O DJEN manda o total da busca em "count", mas para de contar em 10 mil: 10000
+    # quer dizer "10 mil ou mais" (em 29/12/2026, um dia com count 10000 trouxe 10981).
+    total_no_djen <- suppressWarnings(as.numeric(json$count %||% NA_real_))
+    if (!is.na(total_no_djen) && total_no_djen >= .DJEN_TETO_DA_CONTAGEM) total_no_djen <- NA_real_
     itens_da_pagina <- json$items %||% json$content %||% json$data %||% list()
     if (!length(itens_da_pagina)) break
     itens_coletados <- c(itens_coletados, itens_da_pagina)
     if (isTRUE(progresso)) {
-      message(sprintf("DJEN pagina %d: %d itens (acumulado %d)",
-                      pagina, length(itens_da_pagina), length(itens_coletados)))
+      message(sprintf("DJEN pagina %d: %d itens (acumulado %d%s)",
+                      pagina, length(itens_da_pagina), length(itens_coletados),
+                      if (is.na(total_no_djen)) "" else sprintf(" de %d", as.integer(total_no_djen))))
     }
+    if (!is.na(total_no_djen) && length(itens_coletados) >= total_no_djen) break
     if (length(itens_da_pagina) < itens) break
     pagina <- pagina + 1
   }
@@ -536,8 +661,9 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     attr(tabela_vazia, "falha") <- falha
     return(tabela_vazia)
   }
+  # O primeiro campo que veio preenchido (null e objeto vazio contam como ausentes).
   primeiro_valor <- function(item, ...) {
-    for (chave in c(...)) if (!is.null(item[[chave]])) return(item[[chave]])
+    for (chave in c(...)) if (length(item[[chave]])) return(item[[chave]])
     NA_character_
   }
   # advogados: a comunicacao traz uma lista de destinatarioadvogados, cada um com
@@ -558,25 +684,56 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
     if (!length(rotulos)) NA_character_ else paste(unique(rotulos), collapse = "; ")
   }
   tabela <- tibble::tibble(
-    data = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "data_disponibilizacao", "dataDisponibilizacao")), character(1)),
+    data = .ler_datas(vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "data_disponibilizacao", "dataDisponibilizacao", "datadisponibilizacao")), character(1)))$data,
     tribunal = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "siglaTribunal", "sigla_tribunal")), character(1)),
     numero = vapply(itens_coletados, function(item) .formatar_cnj(as.character(primeiro_valor(item, "numeroprocessocommascara", "numero_processo", "numeroProcesso"))), character(1)),
-    tipo = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "tipoComunicacao", "tipo_comunicacao")), character(1)),
-    documento = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "tipoDocumento")), character(1)),
-    classe = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "nomeClasse")), character(1)),
-    orgao = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "nomeOrgao", "nome_orgao")), character(1)),
-    advogados = vapply(itens_coletados, juntar_advogados, character(1)),
-    texto = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "texto")), character(1)),
+    tipo = .sem_invisiveis(vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "tipoComunicacao", "tipo_comunicacao")), character(1))),
+    documento = .sem_invisiveis(vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "tipoDocumento")), character(1))),
+    classe = .sem_invisiveis(vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "nomeClasse")), character(1))),
+    orgao = .sem_invisiveis(vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "nomeOrgao", "nome_orgao")), character(1))),
+    advogados = .sem_invisiveis(vapply(itens_coletados, juntar_advogados, character(1))),
+    texto = .limpar_texto(vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "texto")), character(1))),
     link = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "link")), character(1)),
     hash = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "hash")), character(1)),
     id = vapply(itens_coletados, function(item) as.character(primeiro_valor(item, "id")), character(1))
   )
   tabela$decisao <- classificar_decisao(tabela$documento, tabela$texto)
-  tabela <- tabela[, c("data", "tribunal", "numero", "tipo", "documento", "decisao",
-                       "classe", "orgao", "advogados", "texto", "link", "hash", "id")]
+  tabela$copias <- rep(1L, nrow(tabela))
+  tabela <- tabela[, .COLUNAS_DO_DJEN]
+  if (isTRUE(juntar_mesmo_ato)) tabela <- .juntar_mesmo_ato(tabela)
   attr(tabela, "falha") <- falha
   if (parou_no_limite) attr(tabela, "limite_paginas") <- max_paginas
   tabela
+}
+
+.DJEN_MAXIMO_POR_PAGINA <- 1000L
+.DJEN_TETO_DA_CONTAGEM <- 10000L
+
+.COLUNAS_DO_DJEN <- c("data", "tribunal", "numero", "tipo", "documento", "decisao", "classe", "orgao",
+                      "advogados", "texto", "link", "hash", "id", "copias")
+
+# Linhas do mesmo ato (mesmo processo, dia e texto) viram uma: a primeira, com os
+# advogados de todas e `copias` somadas. Linha sem texto fica sozinha (nao da' para
+# dizer que e' o mesmo ato). A ordem e' a da primeira aparicao.
+.juntar_mesmo_ato <- function(tabela) {
+  if (!nrow(tabela) || !all(c("numero", "data", "texto") %in% names(tabela))) return(tabela)
+  if (!"copias" %in% names(tabela)) tabela$copias <- rep(1L, nrow(tabela))
+  tem_texto <- !is.na(tabela$texto) & nzchar(trimws(tabela$texto))
+  chave_do_ato <- paste(tabela$numero, tabela$data, tabela$texto, sep = "\r")
+  chave_do_ato[!tem_texto] <- paste0("\rsem texto\r", seq_len(nrow(tabela)))[!tem_texto]
+  if (!anyDuplicated(chave_do_ato)) return(tabela)
+  linhas_de_cada_ato <- split(seq_len(nrow(tabela)), factor(chave_do_ato, levels = unique(chave_do_ato)))
+  primeira_linha <- unname(vapply(linhas_de_cada_ato, function(linhas) linhas[1], integer(1)))
+  juntas <- tabela[primeira_linha, ]
+  juntas$copias <- unname(vapply(linhas_de_cada_ato, function(linhas) sum(tabela$copias[linhas]), integer(1)))
+  if ("advogados" %in% names(tabela)) {
+    juntas$advogados <- unname(vapply(linhas_de_cada_ato, function(linhas) {
+      nomes <- unlist(strsplit(tabela$advogados[linhas][!is.na(tabela$advogados[linhas])], "; ", fixed = TRUE))
+      if (!length(nomes)) NA_character_ else paste(unique(nomes), collapse = "; ")
+    }, character(1)))
+  }
+  rownames(juntas) <- NULL
+  juntas
 }
 
 #' Baixa a certidao (PDF oficial) de uma comunicacao do DJEN

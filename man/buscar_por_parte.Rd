@@ -48,13 +48,16 @@ mensagem por janela). So' aparece quando ha' varredura (\code{data_inicio}).}
 \item{pasta}{Pasta onde gravar cada janela, para retomar (padrao \code{NULL}, sem
 gravar). So' vale com \code{data_inicio}. A pasta guarda os parametros da busca:
 usada com outra busca (outro nome, tribunal, periodo...), da' erro em vez de
-misturar. Para recomecar do zero, apague a pasta.}
+misturar. O tamanho da pagina (\code{itens}, \code{max_paginas}) nao conta: muda
+quantos pedidos vao ao DJEN, nao o que a busca acha. Para recomecar do zero,
+apague a pasta. Pasta gravada por versao anterior do RJud continua valendo.}
 
 \item{...}{Repassado a \code{djen_comunicacoes()} (ex. itens, max_paginas).}
 }
 \value{
-Tibble com \code{numero}, \code{tribunal}, \code{comunicacoes} (quantas apareceram) e
-\code{ultima_data}, um processo por linha. Com janela que falhou,
+Tibble com \code{numero}, \code{tribunal}, \code{comunicacoes} (quantos atos
+apareceram: o mesmo ato publicado para varios destinatarios conta uma vez) e
+\code{ultima_data} (Date), um processo por linha. Com janela que falhou,
 \code{attr(x, "janelas_com_falha")} lista quais.
 }
 \description{
@@ -78,7 +81,7 @@ recomeca do zero).
 }
 \examples{
 \donttest{
-buscar_por_parte(nome = "BANCO BRADESCO S A")
+buscar_por_parte(nome = "BANCO BRADESCO S A", data_inicio = Sys.Date() - 1)
 # varredura longa que pode ser retomada
 buscar_por_parte(nome = "BANCO BRADESCO S A", tribunal = "TJPE",
                  data_inicio = Sys.Date() - 1, janela_dias = 1,

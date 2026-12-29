@@ -24,11 +24,14 @@ atualiza sozinha quando o CNJ troca a chave; informada, e' usada como veio.}
 \value{
 Lista com \verb{$dados} e \verb{$movimentos}. \verb{$dados} tem 1 linha: numero,
 tribunal, classe, orgao_julgador, grau (as instancias encontradas, ex.
-"G1, G2, SUP"), data_ajuizamento, sistema (PJe, SAJ, eproc...), formato
-(Eletronico ou Fisico), nivel_sigilo (0 = publico), municipio e uf do
-orgao julgador, tribunal_superior e classe_superior (o recurso no tribunal
-superior, \code{NA} se nao houver). \verb{$movimentos} e' uma tibble com data, codigo,
-descricao, grau e tribunal.
+"G1, G2, SUP"), data_ajuizamento (Date), sistema (PJe, SAJ, eproc...),
+formato (Eletronico ou Fisico), nivel_sigilo (0 = publico), municipio e uf
+do orgao julgador, tribunal_superior e classe_superior (o recurso no
+tribunal superior, \code{NA} se nao houver) e transito_em_julgado (Date: o dia do
+ultimo movimento "Transito em julgado", codigo 848 da tabela do CNJ, em
+qualquer instancia; \code{NA} se nao houver). \verb{$movimentos} e' uma tibble com
+data, data_hora, codigo, descricao, ato_de, categoria, grau e tribunal, do
+mais recente para o mais antigo.
 }
 \description{
 Fonte publica (CNJ). Traz classe, assuntos, orgao julgador e a lista de
@@ -45,6 +48,13 @@ superior que recebe o recurso: STJ (Justica Estadual e Federal), TST
 e' uma consulta a mais, na mesma API. Os movimentos de la' entram com
 \code{grau = "SUP"}. Se essa consulta falhar, sai um aviso e o resto continua.
 
+O processo da Justica Federal de Minas Gerais de antes de 19/08/2022 tem
+numero do TRF1 (\verb{4.01.38xx}), mas tramita no TRF6 desde entao, e o DataJud
+tem um registro em cada tribunal (muitos, so' no TRF6). Para esses numeros, a
+busca vai aos dois, o TRF6 primeiro, e junta os movimentos; o cadastro e' o
+do TRF6 quando ele tem o processo. Se um dos dois falhar, sai um aviso e o
+outro vem.
+
 O municipio do orgao julgador vem como codigo do IBGE no DataJud; o nome e a
 UF saem da API de localidades do IBGE (publica, sem chave), uma consulta por
 municipio por sessao. Codigo que nao e' de municipio, ou IBGE fora do ar,
@@ -54,8 +64,27 @@ Quando o DataJud recusa a chave (HTTP 401) e \code{apikey} nao foi informada, le
 a chave vigente na wiki do CNJ, tenta de novo e, se ela funcionar, passa a
 usa-la e a guarda para as proximas sessoes (ver \code{\link[=datajud_apikey_atualizar]{datajud_apikey_atualizar()}}).
 }
+\section{Datas}{
+
+\code{data} e' o dia (Date) e \code{data_hora}, o dia e a hora (POSIXct), como o
+tribunal escreveu. O RJud nao converte fuso: o "Z" que o DataJud poe na hora
+nem sempre e' UTC (na maioria dos tribunais, e' a hora de Brasilia com o
+rotulo errado), e converter mudaria o dia de movimentos da madrugada. A hora
+sai no fuso fixo de Brasilia (-03:00).
+}
+
+\section{Categorias}{
+
+\code{ato_de} (Magistrado ou Serventuario) e \code{categoria} (Decisao, Julgamento,
+Despacho, Escrivao/Diretor de Secretaria...) vem da tabela de movimentos do
+CNJ pelo codigo do movimento (ver \code{\link[=tpu_movimentos]{tpu_movimentos()}}); codigo que nao esta' la'
+fica com \code{NA}. Para ver so' os atos do juiz:
+\code{subset(x$movimentos, ato_de == "Magistrado")}.
+}
+
 \examples{
 \donttest{
-datajud_processo("1234567-89.2024.8.17.0001")
+processo <- datajud_processo("1234567-89.2024.8.17.0001")
+subset(processo$movimentos, ato_de == "Magistrado")
 }
 }

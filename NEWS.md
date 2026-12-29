@@ -1,3 +1,60 @@
+# RJud 0.9.0
+
+## Mudancas que podem pedir ajuste em codigo existente
+
+* As datas saem como data de verdade, e nao mais como texto: `data` (Date) nos
+  movimentos, nas comunicacoes e na linha do tempo; `data_ajuizamento`,
+  `transito_em_julgado` e `aguardando_desde` em `$dados`; `ultima_data` em
+  `buscar_por_parte()`; `ultimo_mov_data` em `acompanhar_lote()`; as datas de
+  `$decisoes`. Os movimentos do DataJud ganham `data_hora` (POSIXct). A hora
+  fica como o tribunal escreveu, sem conversao de fuso (o "Z" do DataJud nem
+  sempre e' UTC: na maioria dos tribunais e' a hora de Brasilia).
+  Comparar com texto continua funcionando (`data >= "2026-01-01"`).
+* `djen_comunicacoes()` junta numa linha o mesmo ato publicado para varios
+  destinatarios (mesmo processo, dia e texto), com a coluna nova `copias`; com
+  isso, `comunicacoes` em `buscar_por_parte()` conta atos, e `baixar_decisoes()`
+  nao grava o mesmo texto varias vezes. Para uma linha por comunicacao, como o
+  DJEN publica: `juntar_mesmo_ato = FALSE`.
+* O `texto` das comunicacoes vem limpo: o HTML que parte dos tribunais manda
+  vira texto corrido (o link vira o texto dele com o endereco entre
+  parenteses), as entidades viram caracteres e saem os caracteres invisiveis e
+  de controle e o espaco das pontas.
+* `djen_comunicacoes(itens = )` vai de 5 a 1000 (abaixo de 5 o DJEN serve 5 assim
+  mesmo e a paginacao saia errada; acima de 1000 ele da' erro).
+
+## Novidades
+
+* Justica Federal de Minas Gerais: o processo de antes de 19/08/2022 tem numero
+  do TRF1 (`4.01.38xx`) e tramita no TRF6. `datajud_processo()` agora procura
+  nos dois e junta os movimentos; antes, so' no TRF1, onde muitos nem estao (em
+  29/12/2026, 12 de 15 numeros) e os outros param em 2022. Em `acompanhar()`,
+  `$dados$tribunal` diz onde o processo esta'.
+* Os movimentos do DataJud ganham `ato_de` (Magistrado ou Serventuario) e
+  `categoria` (Decisao, Julgamento, Despacho, Escrivao/Diretor de Secretaria...),
+  pela tabela de movimentos do CNJ (TPU, versao de 05/11/2026), que vem dentro
+  do pacote. A linha do tempo de `acompanhar()` e as novidades de `monitorar()`
+  trazem a `categoria`. Nova `tpu_movimentos()` mostra a tabela.
+* `$dados$transito_em_julgado` passa a vir do DataJud em qualquer tribunal (o dia
+  do ultimo movimento 848, "Transito em julgado"); antes, so' no TRE-PA.
+* Processo que o DataJud nao tem: `$movimentos` vem vazio, mas com as colunas
+  (antes, uma tabela sem colunas, em que filtrar dava erro).
+* `djen_comunicacoes()` pede 1000 comunicacoes por pagina (antes, 50) e para
+  quando chega ao total que o DJEN informa: muito menos pedidos, e menos recusa
+  por excesso de pedidos (HTTP 429). O DJEN para de contar em 10 mil e nao
+  entrega muito alem disso numa consulta; quando a consulta passa do limite,
+  `attr(x, "falha")` agora diz isso, em vez de so' o codigo HTTP.
+
+## Compatibilidade
+
+* O arquivo de estado de `monitorar()` gravado pela versao anterior continua
+  valendo: as chaves antigas sao convertidas na primeira rodada, e os movimentos
+  ja' vistos nao voltam como novidade. Os movimentos do TRF6 dos processos de
+  Minas aparecem como novidade uma vez (sao novos para o RJud).
+* A `pasta` de `buscar_por_parte()` gravada pela versao anterior continua
+  valendo: as janelas gravadas sao lidas no formato novo, sem pedir nada ao DJEN
+  de novo. O tamanho da pagina deixou de contar como parte da busca, entao a
+  pasta comecada com `itens = 50` nao e' recusada com o padrao novo.
+
 # RJud 0.8.0
 
 * Complemento do proprio tribunal: quando o processo e' de um tribunal que

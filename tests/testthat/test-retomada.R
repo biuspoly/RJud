@@ -89,7 +89,7 @@ test_that("pasta de outra busca e' recusada; arquivo de janela estragado e' busc
     buscar_por_parte(nome = "X", data_inicio = "2024-01-01", data_fim = "2024-01-05",
                      janela_dias = 1, pausa = 0, progresso = FALSE, pasta = pasta),
     "difere em: data_fim")
-  # 30 e 30L, itens omitido e itens = 50: a mesma busca
+  # 30 e 30L, itens omitido e itens = 50: a mesma busca (o tamanho da pagina nao conta)
   expect_silent(
     buscar_por_parte(nome = "X", data_inicio = "2024-01-01", data_fim = "2024-01-02",
                      janela_dias = 1L, pausa = 0, progresso = FALSE, pasta = pasta, itens = 50))
@@ -133,11 +133,12 @@ test_that("janela que para no limite de paginas gera aviso proprio", {
 
 test_that("djen_comunicacoes marca o limite quando a ultima pagina vem cheia", {
   skip_if_not(exists("local_mocked_responses", envir = asNamespace("httr2")))
-  pagina_cheia <- list(items = list(list(numero_processo = "00000018920248170001"),
-                                    list(numero_processo = "00000028920248170001")))
+  pagina_cheia <- list(items = lapply(1:5, function(indice) {
+    list(numero_processo = sprintf("000000%d8920248170001", indice))
+  }))
   httr2::local_mocked_responses(function(req) httr2::response_json(body = pagina_cheia))
-  resultado <- djen_comunicacoes(nome = "X", itens = 2, max_paginas = 1)
-  expect_equal(nrow(resultado), 2L)
+  resultado <- djen_comunicacoes(nome = "X", itens = 5, max_paginas = 1)
+  expect_equal(nrow(resultado), 5L)
   expect_equal(attr(resultado, "limite_paginas"), 1)
   expect_null(attr(resultado, "falha"))
 })

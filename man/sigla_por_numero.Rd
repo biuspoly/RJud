@@ -13,7 +13,10 @@ sigla_por_numero(numero)
 A sigla (ex. "TJPE", "TRF5", "TRT6", "TRE-PA") ou NULL se nao reconhecer.
 }
 \description{
-Infere a sigla do tribunal pelo numero unico CNJ
+E' o tribunal que o numero diz. O processo da Justica Federal de Minas Gerais
+de antes de 19/08/2022 tem numero do TRF1 (\verb{4.01.38xx}) e hoje tramita no
+TRF6: aqui sai \code{"TRF1"}, mas \code{\link[=datajud_processo]{datajud_processo()}} e \code{\link[=acompanhar]{acompanhar()}} procuram
+esses processos nos dois tribunais.
 }
 \examples{
 sigla_por_numero("1234567-89.2024.8.17.0001")

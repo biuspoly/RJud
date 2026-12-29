@@ -14,7 +14,7 @@ A chave lida, invisivel.
 }
 \description{
 O CNJ publica a chave publica do DataJud em
-\url{https://datajud-wiki.cnj.jus.br/api-publica/acesso} e a troca de tempos em
+\url{https://datajud-wiki.cnj.jus.br/api-publica/acesso/} e a troca de tempos em
 tempos. Esta funcao le a pagina, confere o formato da chave e passa a usa-la
 nesta sessao. Com \code{gravar = TRUE}, guarda tambem na pasta de cache do
 usuario (\code{tools::R_user_dir("RJud", "cache")}), para as proximas sessoes.

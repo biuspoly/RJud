@@ -13,10 +13,11 @@ djen_comunicacoes(
   tribunal = NULL,
   data_inicio = NULL,
   data_fim = NULL,
-  itens = 50,
+  itens = 1000,
   max_paginas = 50,
   tentativas = 4,
-  progresso = FALSE
+  progresso = FALSE,
+  juntar_mesmo_ato = TRUE
 )
 }
 \arguments{
@@ -30,19 +31,28 @@ e' intimada pelo advogado e nao aparece por nome; aqui e' pelo NOME, nao OAB.}
 
 \item{data_inicio, data_fim}{"YYYY-MM-DD" (opcional).}
 
-\item{itens, max_paginas}{Paginacao.}
+\item{itens}{Comunicacoes por pagina, de 5 a 1000 (padrao 1000, o maximo que
+o DJEN atende: em 29/12/2026, 1000 por pagina vieram em menos de um segundo,
+e 2000 deram erro). Pagina maior, menos pedidos ao DJEN, que limita o numero
+de pedidos (cabecalho \code{X-RateLimit-Limit: 20}).}
+
+\item{max_paginas}{Limite de paginas por consulta (padrao 50).}
 
 \item{tentativas}{Quantas vezes insistir em 429/5xx (padrao 4).}
 
 \item{progresso}{Se \code{TRUE}, mostra uma mensagem por pagina (padrao \code{FALSE} --
 util para nome generico que pagina muito; fica quieto dentro da varredura).}
+
+\item{juntar_mesmo_ato}{Juntar numa linha o mesmo ato publicado para varios
+destinatarios (padrao \code{TRUE}; ver acima).}
 }
 \value{
 Uma tibble de comunicacoes. Se o DJEN recusou alguma pagina (HTTP
 diferente de 200, depois das novas tentativas), a tibble traz so' o que veio
 antes e o atributo \code{attr(x, "falha")} diz onde parou; sem falha, o atributo
-nao existe. Se parou em \code{max_paginas} com a ultima pagina cheia (o DJEN
-provavelmente tinha mais), \code{attr(x, "limite_paginas")} traz o limite.
+nao existe. Se parou em \code{max_paginas} antes de vir tudo (o DJEN informa o
+total; sem o total, quando a ultima pagina veio cheia),
+\code{attr(x, "limite_paginas")} traz o limite.
 }
 \description{
 Fonte publica e nacional. Busca por numero do processo, nome da parte (razao
@@ -50,13 +60,46 @@ social), OAB. Traz as comunicacoes (intimacoes/citacoes) COM o texto inteiro
 da decisao e o link do PDF - nao os autos.
 }
 \details{
-Colunas devolvidas: data, tribunal, numero, tipo, documento, decisao
+Colunas devolvidas: data (Date), tribunal, numero, tipo, documento, decisao
 (classificacao heuristica do ato, ver \code{classificar_decisao}), classe, orgao,
 advogados (nome + OAB, ex. "FULANO (OAB SP 405141)"), texto (teor), link (PDF),
-hash (para a certidao) e id.
+hash (para a certidao), id e copias.
 }
+\section{O mesmo ato em mais de uma linha}{
+
+O DJEN publica uma comunicacao por destinatario: o mesmo ato (mesmo
+processo, dia e texto) pode vir em varias linhas, cada uma com seu \code{id} e
+seu \code{hash}. Em 29/12/2026, num dia de comunicacoes de um banco, 7 atos
+vieram em 18 linhas. Com \code{juntar_mesmo_ato = TRUE} (padrao), essas linhas
+viram uma: ficam o \code{id}, o \code{hash} e o \code{link} da primeira, os \code{advogados} de
+todas, e \code{copias} diz quantas linhas o DJEN tinha. Linha sem texto nunca e'
+juntada. Com \code{FALSE}, vem uma linha por comunicacao, como o DJEN publica
+(\code{copias} = 1).
+}
+
+\section{Texto}{
+
+O \code{texto} vem limpo: o HTML que alguns tribunais mandam (tabelas, negrito)
+vira texto corrido, com as quebras de linha no lugar dos paragrafos, e o
+link vira o texto dele com o endereco entre parenteses; as entidades
+(\verb{&atilde;}) viram os caracteres; e saem os caracteres invisiveis (hifen
+oculto, marcas de direcao, espaco de largura zero), os de controle e o espaco
+das pontas. Em 29/12/2026, em 14.762 comunicacoes de 55 tribunais, nao sobrou
+tag, entidade nem caractere invisivel.
+}
+
+\section{Mais de 10 mil comunicacoes}{
+
+O DJEN conta ate' 10 mil e nao entrega muito alem disso numa consulta: em
+29/12/2026, um dia com 10.981 comunicacoes veio inteiro, e uma semana do
+mesmo banco deu erro na pagina 11. Quando isso acontece, \code{attr(x, "falha")}
+diz que o limite foi alcancado; divida o periodo (ou use \code{\link[=buscar_por_parte]{buscar_por_parte()}},
+que consulta por janelas) ou filtre o tribunal.
+}
+
 \examples{
 \donttest{
-djen_comunicacoes(nome = "BANCO BRADESCO S A")
+ontem <- format(Sys.Date() - 1)
+djen_comunicacoes(nome = "BANCO BRADESCO S A", data_inicio = ontem, data_fim = ontem)
 }
 }

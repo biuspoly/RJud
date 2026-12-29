@@ -18,7 +18,10 @@ o DJEN: as novidades sao os movimentos, e o complemento do tribunal nao
 muda nenhum (nao vale baixar as listas dele a cada rodada).}
 }
 \value{
-Tibble de novidades (numero, fonte, data, descricao). Vazio = nada novo.
+Tibble de novidades (numero, fonte, data, data_hora, descricao e
+categoria). Vazio = nada novo. O arquivo de estado gravado por versao
+anterior do RJud continua valendo: os movimentos ja' vistos nao voltam como
+novidade.
 }
 \description{
 Guarda um "estado" em disco (quais movimentos/comunicacoes ja foram vistos) e,

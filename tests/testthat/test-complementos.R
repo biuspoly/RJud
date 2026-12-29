@@ -59,7 +59,7 @@ test_that("TRE-PA: processo de zona vem do 1o grau, com partes, objeto e transit
   expect_equal(processo$dados$objeto, "Retificacao de autuacao Restabelecimento dos Direitos Politicos")
   expect_equal(processo$dados$polo_ativo, "INTERESSADO - FULANO DE TAL")
   expect_true(is.na(processo$dados$polo_passivo))  # "N/A" vira NA
-  expect_equal(processo$dados$transito_em_julgado, "2024-03-01")
+  expect_equal(processo$dados$transito_em_julgado, as.Date("2024-03-01"))
   expect_equal(processo$fontes, "tre-pa")
   expect_length(processo$erros, 0)
   expect_output(print(processo), "Transito em julgado: 2024-03-01")
@@ -73,7 +73,7 @@ test_that("TRE-PA: sem achar no 1o grau, procura no 2o; sem achar em nenhum, so'
   dados <- acompanhar(NUMERO_TREPA_ZONA, fontes = "tribunal")$dados
   expect_equal(length(chamadas$urls), 2)
   expect_match(chamadas$urls[2], "processos-2g", fixed = TRUE)
-  expect_equal(dados$transito_em_julgado, "2024-03-01")
+  expect_equal(dados$transito_em_julgado, as.Date("2024-03-01"))
 
   simular_tribunal(function(url, corpo) resposta_json(TREPA_VAZIO))
   processo <- acompanhar(NUMERO_TREPA_ZONA, fontes = "tribunal")
@@ -104,8 +104,8 @@ test_that("TJDFT: as decisoes do processo, mais recente primeiro", {
   decisoes <- processo$decisoes
   expect_equal(nrow(decisoes), 2)
   expect_equal(decisoes$tipo, c("Ac\u00f3rd\u00e3o", "Decis\u00e3o monocr\u00e1tica"))
-  expect_equal(decisoes$data_julgamento, c("2025-06-17", NA))
-  expect_equal(decisoes$data_publicacao, c("2025-07-02", "2025-03-25"))
+  expect_equal(decisoes$data_julgamento, as.Date(c("2025-06-17", NA)))
+  expect_equal(decisoes$data_publicacao, as.Date(c("2025-07-02", "2025-03-25")))
   expect_equal(decisoes$resultado[1], "Recurso conhecido e desprovido. Unanime")
   expect_equal(decisoes$inteiro_teor[2], "Texto inteiro inventado")
   expect_equal(attr(decisoes, "total_no_tjdft"), 3L)  # o TJDFT tinha mais do que veio
@@ -188,7 +188,7 @@ test_that("TRT23: a situacao, desde quando e o magistrado; a lista e' baixada um
   processo <- acompanhar(NUMERO_TRT23, fontes = "tribunal")
   dados <- processo$dados
   expect_equal(dados$aguardando, "Processos com instrucao processual encerrada aguardando prolacao de sentenca")
-  expect_equal(dados$aguardando_desde, "2025-11-13")
+  expect_equal(dados$aguardando_desde, as.Date("2025-11-13"))
   expect_equal(dados$aguardando_magistrado, "JUIZ INVENTADO")
   expect_equal(dados$aguardando_lista, "TRT23 (lista atual)")
   expect_output(print(processo), "Aguardando: Processos com instrucao", fixed = TRUE)
@@ -236,7 +236,7 @@ test_that("TRT2: mes ainda nao publicado passa para o anterior", {
   expect_match(chamadas$urls[1], "tx_trtexport_export%5Bano%5D=2026&tx_trtexport_export%5Bmes%5D=11", fixed = TRUE)
   expect_match(chamadas$urls[2], "%5Bmes%5D=10", fixed = TRUE)
   expect_equal(lista$nome, "TRT2 10/2026 (1o grau)")
-  expect_equal(lista$tabela$aguardando_desde, "2025-03-11")
+  expect_equal(lista$tabela$aguardando_desde, as.Date("2025-03-11"))
 
   simular_tribunal(function(url, corpo) resposta_html("Arquivo n\u00e3o encontrado!"))
   expect_error(.baixar_lista_do_trt2("1", hoje = as.Date("2026-12-18")), "nao esta' publicada")
@@ -248,7 +248,7 @@ test_that("TRT2: procura no 1o grau e, se nao achar, no 2o", {
     if (grepl("2a-instancia", url, fixed = TRUE)) resposta_json(TRT2_G2) else resposta_json(TRT2_G1)
   })
   na_vara <- acompanhar(NUMERO_TRT2, fontes = "tribunal")$dados
-  expect_equal(na_vara$aguardando_desde, "2025-03-11")
+  expect_equal(na_vara$aguardando_desde, as.Date("2025-03-11"))
   expect_match(na_vara$aguardando_lista, "^TRT2 [0-9]{2}/[0-9]{4} \\(1o grau\\)$")
   expect_equal(length(chamadas$urls), 1)  # achou no 1o grau: nem baixou o 2o
 
@@ -270,7 +270,7 @@ test_that("resumo do lote traz transito, aguardando e quantas decisoes", {
   esquecer_listas()
   simular_tribunal(function(url, corpo) resposta_json(TREPA_1G))
   tabela <- acompanhar_lote(NUMERO_TREPA_ZONA, pausa = 0, progresso = FALSE, fontes = "tribunal")
-  expect_equal(tabela$transito_em_julgado, "2024-03-01")
+  expect_equal(tabela$transito_em_julgado, as.Date("2024-03-01"))
   expect_true(is.na(tabela$aguardando_desde))
   expect_equal(tabela$n_decisoes, 0L)
 })

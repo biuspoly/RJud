@@ -38,8 +38,11 @@
 #'   tem (ver acima).
 #' @param ... Repassado a `djen_comunicacoes()` (ex. data_inicio).
 #' @return Objeto `rjud_processo` com `$dados`, `$movimentos` (linha do tempo
-#'   unificada), `$comunicacoes` (texto + link), `$decisoes` (as do TJDFT;
-#'   vazia nos outros tribunais), `$fontes` e `$erros`.
+#'   unificada: fonte, data, data_hora, descricao e categoria, a do movimento
+#'   na tabela do CNJ, `NA` nas comunicacoes), `$comunicacoes` (texto + link),
+#'   `$decisoes` (as do TJDFT; vazia nos outros tribunais), `$fontes` e `$erros`.
+#'   `data` e as datas de `$dados` sao Date; `data_hora` e' POSIXct, so' nos
+#'   movimentos do DataJud (ver [datajud_processo()]).
 #' @examples
 #' \donttest{
 #' p <- acompanhar("1234567-89.2024.8.17.0001")
@@ -62,6 +65,12 @@ acompanhar <- function(numero, fontes = c("datajud", "djen", "tribunal"), ...) {
                                   error = function(e) {erros[["datajud"]] <<- conditionMessage(e); NULL})
     if (!is.null(resultado_datajud)) {
       fontes_usadas <- c(fontes_usadas, "datajud")
+      # O processo da Justica Federal de Minas tem numero do TRF1 e tramita no TRF6:
+      # vale o tribunal onde o DataJud o achou, e nao o do numero.
+      tribunal_do_datajud <- if ("tribunal" %in% names(resultado_datajud$dados)) resultado_datajud$dados$tribunal else NA_character_
+      if (.da_justica_federal_de_minas(numero) && !is.na(tribunal_do_datajud[1])) {
+        dados$tribunal <- tribunal_do_datajud[1]
+      }
       if (nrow(resultado_datajud$dados)) dados <- merge_dados(dados, resultado_datajud$dados)
       if (nrow(resultado_datajud$movimentos)) {
         descricoes <- resultado_datajud$movimentos$descricao
@@ -83,9 +92,14 @@ acompanhar <- function(numero, fontes = c("datajud", "djen", "tribunal"), ...) {
           marcador[do_superior] <- paste0("[", sigla_superior, "] ")
         }
         descricoes <- paste0(marcador, descricoes)
-        linhas_do_tempo[["datajud"]] <- tibble::tibble(fonte = "datajud",
-                                                       data = resultado_datajud$movimentos$data,
-                                                       descricao = descricoes)
+        movimentos_datajud <- resultado_datajud$movimentos
+        linhas_do_tempo[["datajud"]] <- tibble::tibble(
+          fonte = "datajud",
+          data = .como_data(movimentos_datajud$data),
+          data_hora = if (is.null(movimentos_datajud$data_hora)) .data_hora_vazia(nrow(movimentos_datajud)) else movimentos_datajud$data_hora,
+          descricao = descricoes,
+          categoria = if (is.null(movimentos_datajud$categoria)) rep(NA_character_, nrow(movimentos_datajud)) else movimentos_datajud$categoria
+        )
       }
     }
   }
@@ -98,7 +112,10 @@ acompanhar <- function(numero, fontes = c("datajud", "djen", "tribunal"), ...) {
       rotulo <- paste0("[comunicacao] ", resultado_djen$tipo %||% "",
                        ifelse(is.na(resultado_djen$documento %||% NA), "", paste0(" - ", resultado_djen$documento)),
                        " - ", resultado_djen$orgao %||% "")
-      linhas_do_tempo[["djen"]] <- tibble::tibble(fonte = "djen", data = resultado_djen$data, descricao = rotulo)
+      linhas_do_tempo[["djen"]] <- tibble::tibble(fonte = "djen", data = .como_data(resultado_djen$data),
+                                                  data_hora = .data_hora_vazia(nrow(resultado_djen)),
+                                                  descricao = rotulo,
+                                                  categoria = rep(NA_character_, nrow(resultado_djen)))
     }
   }
   if ("tribunal" %in% fontes_a_usar) {
@@ -117,7 +134,9 @@ acompanhar <- function(numero, fontes = c("datajud", "djen", "tribunal"), ...) {
 
   movimentos <- if (length(linhas_do_tempo)) {
     movimentos_unificados <- do.call(rbind, linhas_do_tempo)
-    movimentos_unificados <- movimentos_unificados[order(movimentos_unificados$data, decreasing = TRUE), ]
+    # No mesmo dia, os movimentos com hora (DataJud) antes das comunicacoes (so' o dia).
+    movimentos_unificados <- movimentos_unificados[order(movimentos_unificados$data, movimentos_unificados$data_hora,
+                                                         decreasing = TRUE, na.last = TRUE), ]
     rownames(movimentos_unificados) <- NULL
     tibble::as_tibble(movimentos_unificados)
   } else tibble::tibble()
@@ -145,7 +164,8 @@ merge_dados <- function(acumulado, complemento) {
 #' Linha do tempo unificada de um processo (atalho)
 #'
 #' @inheritParams acompanhar
-#' @return Uma tibble com fonte, data e descricao (mais recente primeiro).
+#' @return Uma tibble com fonte, data, data_hora, descricao e categoria (mais
+#'   recente primeiro).
 #' @examples
 #' \donttest{
 #' movimentacoes("1234567-89.2024.8.17.0001")
@@ -167,11 +187,12 @@ print.rjud_processo <- function(x, ...) {
     cat("Objeto:", substr(x$dados$objeto[1], 1, 100), "\n")
   }
   if ("transito_em_julgado" %in% names(x$dados) && !is.na(x$dados$transito_em_julgado[1])) {
-    cat("Transito em julgado:", x$dados$transito_em_julgado[1], "\n")
+    cat("Transito em julgado:", format(x$dados$transito_em_julgado[1]), "\n")
   }
   if ("aguardando" %in% names(x$dados) && !is.na(x$dados$aguardando[1])) {
+    aguardando_desde <- x$dados$aguardando_desde[1]
     cat(sprintf("Aguardando: %s, desde %s (%s; %s)\n", x$dados$aguardando[1],
-                x$dados$aguardando_desde[1] %||% "?", x$dados$aguardando_magistrado[1] %||% "?",
+                if (is.na(aguardando_desde)) "?" else format(aguardando_desde), x$dados$aguardando_magistrado[1] %||% "?",
                 x$dados$aguardando_lista[1] %||% "?"))
   }
   cat("Fontes:", paste(x$fontes %||% "-", collapse = ", "), "\n")
@@ -183,7 +204,7 @@ print.rjud_processo <- function(x, ...) {
     cat("\nUltimos movimentos:\n")
     ultimos <- utils::head(x$movimentos, 5)
     for (indice in seq_len(nrow(ultimos))) {
-      cat(sprintf("  [%s] %s: %s\n", ultimos$fonte[indice], substr(ultimos$data[indice] %||% "", 1, 10),
+      cat(sprintf("  [%s] %s: %s\n", ultimos$fonte[indice], format(ultimos$data[indice]),
                   substr(ultimos$descricao[indice] %||% "", 1, 90)))
     }
   }

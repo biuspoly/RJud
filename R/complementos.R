@@ -34,14 +34,18 @@
                              "aguardando", "aguardando_desde", "aguardando_magistrado",
                              "aguardando_lista")
 
+# As colunas de data, entre as do complemento: saem como Date.
+.DATAS_DO_COMPLEMENTO <- c("transito_em_julgado", "aguardando_desde")
+
 .dados_do_complemento_vazios <- function() {
   colunas <- stats::setNames(rep(list(NA_character_), length(.COLUNAS_DO_COMPLEMENTO)),
                              .COLUNAS_DO_COMPLEMENTO)
+  for (coluna in .DATAS_DO_COMPLEMENTO) colunas[[coluna]] <- .data_vazia()
   tibble::as_tibble(colunas)
 }
 
 .decisoes_vazias <- function() {
-  tibble::tibble(data_julgamento = character(0), data_publicacao = character(0),
+  tibble::tibble(data_julgamento = .data_vazia(0), data_publicacao = .data_vazia(0),
                  tipo = character(0), orgao = character(0), relator = character(0),
                  resultado = character(0), ementa = character(0), inteiro_teor = character(0))
 }
@@ -125,7 +129,7 @@
       objeto = .em_uma_linha(.texto_ou_na(registro$objeto)),
       polo_ativo = .em_uma_linha(.texto_ou_na(registro$poloAtivo)),
       polo_passivo = .em_uma_linha(.texto_ou_na(registro$poloPassivo)),
-      transito_em_julgado = if (is.na(transito)) NA_character_ else substr(transito, 1, 10)
+      transito_em_julgado = .ler_datas(transito)$data
     )))
   }
   list(dados = tibble::tibble())
@@ -154,6 +158,8 @@
     if (!is.na(total) && length(registros) >= total) break
   }
   if (!length(registros)) return(list(dados = tibble::tibble(), decisoes = .decisoes_vazias()))
+  # O TJDFT grava a meia-noite de Brasilia em UTC ("2025-03-25T03:00:00.000Z"): o dia
+  # escrito e' o dia certo.
   data_do_registro <- function(registro, campo) {
     data <- .texto_ou_na(registro[[campo]])
     if (is.na(data)) NA_character_ else substr(data, 1, 10)
@@ -163,8 +169,8 @@
     if (!is.na(subbase) && subbase %in% names(.TIPO_DA_SUBBASE)) unname(.TIPO_DA_SUBBASE[subbase]) else subbase
   }
   decisoes <- tibble::tibble(
-    data_julgamento = vapply(registros, data_do_registro, character(1), campo = "dataJulgamento"),
-    data_publicacao = vapply(registros, data_do_registro, character(1), campo = "dataPublicacao"),
+    data_julgamento = as.Date(vapply(registros, data_do_registro, character(1), campo = "dataJulgamento")),
+    data_publicacao = as.Date(vapply(registros, data_do_registro, character(1), campo = "dataPublicacao")),
     tipo = vapply(registros, tipo_do_registro, character(1)),
     orgao = vapply(registros, function(registro) .texto_ou_na(registro$descricaoOrgaoJulgador), character(1)),
     relator = vapply(registros, function(registro) .texto_ou_na(registro$nomeRelator), character(1)),
@@ -172,7 +178,8 @@
     ementa = vapply(registros, function(registro) .texto_ou_na(registro$ementa), character(1)),
     inteiro_teor = vapply(registros, function(registro) .texto_ou_na(registro$inteiroTeor), character(1))
   )
-  data_para_ordenar <- ifelse(is.na(decisoes$data_julgamento), decisoes$data_publicacao, decisoes$data_julgamento)
+  data_para_ordenar <- decisoes$data_julgamento
+  data_para_ordenar[is.na(data_para_ordenar)] <- decisoes$data_publicacao[is.na(data_para_ordenar)]
   decisoes <- decisoes[order(data_para_ordenar, decreasing = TRUE), ]
   if (!is.na(total) && total > nrow(decisoes)) attr(decisoes, "total_no_tjdft") <- total
   list(dados = tibble::tibble(), decisoes = decisoes)
@@ -205,7 +212,7 @@
   tibble::tibble(
     processo = vapply(itens, function(item) .formatar_cnj(as.character(item$processo)), character(1)),
     aguardando = vapply(itens, function(item) .texto_ou_na(item[[campo_da_situacao]]), character(1)),
-    aguardando_desde = vapply(itens, function(item) .data_brasileira_para_iso(.texto_ou_na(item$data)), character(1)),
+    aguardando_desde = as.Date(vapply(itens, function(item) .data_brasileira_para_iso(.texto_ou_na(item$data)), character(1))),
     aguardando_magistrado = vapply(itens, function(item) .texto_ou_na(item$magistrado), character(1))
   )
 }

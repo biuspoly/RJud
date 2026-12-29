@@ -102,6 +102,66 @@ Fisico), `nivel_sigilo` (0 = publico), `municipio` e `uf`. Nos superiores o
 DataJud manda o sistema como "Invalido"; o RJud deixa `NA`. Codigo de municipio
 que nao existe no IBGE (acontece) tambem fica `NA`.
 
+### Justica Federal de Minas Gerais (TRF1 e TRF6)
+
+Minas Gerais saiu do TRF1 para o TRF6 em 19/08/2022, e os processos mantiveram
+o numero, que continua dizendo TRF1 (`4.01.38xx`). No DataJud, muitos so' estao
+no TRF6; outros estao nos dois, com o andamento do TRF1 parado em 2022. Para
+esses numeros, o RJud procura nos dois (o TRF6 primeiro) e junta os movimentos;
+`p$dados$tribunal` diz onde o processo esta'. `sigla_por_numero()` continua
+dizendo o que o numero diz (`"TRF1"`).
+
+### Categorias dos movimentos e transito em julgado
+
+Cada movimento do DataJud vem com `ato_de` (Magistrado ou Serventuario) e
+`categoria` (Decisao, Julgamento, Despacho, Escrivao/Diretor de Secretaria,
+Distribuidor, Oficial de Justica...), pela tabela de movimentos do CNJ (a TPU),
+que vem dentro do pacote: nenhuma consulta a mais. Num levantamento de
+29/12/2026 em 16 tribunais, praticamente todos os movimentos tinham codigo da
+TPU, e so' 8% eram atos do juiz; o resto, andamento de cartorio.
+
+```r
+m <- datajud_processo("0000000-00.0000.8.17.0000")$movimentos
+subset(m, ato_de == "Magistrado")             # so' o que o juiz fez
+subset(m, categoria == "Julgamento")          # sentencas e acordaos
+tpu_movimentos()                              # a tabela (versao em attr(, "versao"))
+```
+
+`p$dados$transito_em_julgado` traz o dia do ultimo movimento "Transito em
+julgado" (codigo 848 da TPU), em qualquer tribunal e instancia, e por isso
+tambem sai no resumo de `acompanhar_lote()`.
+
+### Datas
+
+As datas saem como data de verdade: `data` e' Date, e `data_hora` (so' nos
+movimentos do DataJud) e' POSIXct. Da' para filtrar e ordenar direto
+(`subset(m, data >= Sys.Date() - 30)`), e o formato e' o mesmo para todas as
+fontes (o DataJud escreve a data de ajuizamento de um jeito num tribunal e de
+outro noutro).
+
+A hora fica como o tribunal escreveu, sem conversao de fuso: o "Z" que o DataJud
+poe na hora nem sempre e' UTC. Em 29/12/2026, na maioria dos tribunais a hora
+dos movimentos se concentrava no expediente de Brasilia, ou seja, era a hora de
+Brasilia com o rotulo errado; converter mudaria o dia dos movimentos da
+madrugada. O POSIXct sai no fuso fixo de Brasilia (-03:00).
+
+### Comunicacoes do DJEN
+
+- **O mesmo ato publicado para varios destinatarios vira uma linha.** O DJEN
+  publica uma comunicacao por destinatario, com o mesmo texto. O RJud junta as
+  de mesmo processo, dia e texto; a coluna `copias` diz quantas o DJEN tinha, e
+  `advogados` traz os de todas. `djen_comunicacoes(juntar_mesmo_ato = FALSE)`
+  devolve uma linha por comunicacao, como o DJEN publica.
+- **O texto vem limpo.** Parte dos tribunais manda o teor em HTML (tabelas,
+  negrito): ele vira texto corrido, com as quebras de linha no lugar. Saem
+  tambem as entidades (`&atilde;` vira a letra) e os caracteres invisiveis.
+- **Paginas de 1000.** O DJEN atende ate' 1000 comunicacoes por pagina (e
+  informa o total da busca): menos pedidos, menos recusa por excesso de pedidos.
+- **Ate' uns 10 mil por consulta.** O DJEN para de contar em 10 mil e nao
+  entrega muito alem disso numa consulta so': passou disso, `attr(x, "falha")`
+  avisa, e o caminho e' dividir o periodo (`buscar_por_parte()` com `janela_dias`)
+  ou filtrar o tribunal.
+
 ### Complemento do proprio tribunal
 
 Alguns tribunais publicam, sem chave e sem login, mais do que o DataJud e o
@@ -118,7 +178,7 @@ DJEN trazem. Quando o processo e' de um deles, `acompanhar()` (e com ele
 ```r
 p <- acompanhar("0000000-00.0000.5.02.0000")
 p$dados$aguardando         # "Processos com instrucao processual encerrada aguardando prolacao de sentenca"
-p$dados$aguardando_desde   # "2025-03-11"
+p$dados$aguardando_desde   # 2025-03-11 (Date)
 p$dados$aguardando_lista   # "TRT2 11/2026 (1o grau)": a lista do ultimo mes publicado
 
 acompanhar("0000000-00.0000.8.07.0000")$decisoes      # TJDFT
@@ -204,9 +264,10 @@ novidades <- monitorar(procs$numero, arquivo = "estado.rds")
 > de `janela_dias`, somando o que achar — e' assim que processo antigo aparece.
 
 > Resultado incompleto nunca passa calado: janela que o DJEN recusou (mesmo
-> depois das novas tentativas) sai num aviso e em `attr(procs, "janelas_com_falha")`;
-> janela que parou no limite de paginas (`max_paginas` × `itens`, padrao 2500
-> comunicacoes) sai noutro aviso e em `attr(procs, "janelas_no_limite")` — use
+> depois das novas tentativas, inclusive a que passou das cerca de 10 mil
+> comunicacoes que o DJEN entrega por consulta) sai num aviso e em
+> `attr(procs, "janelas_com_falha")`; janela que parou no limite de paginas
+> (`max_paginas`) sai noutro aviso e em `attr(procs, "janelas_no_limite")` — use
 > `janela_dias` menor para nome com muita comunicacao. Com `pasta`, a busca
 > retomada noutro dia continua a mesma (vale o `data_fim` gravado), e a pasta de
 > outra busca e' recusada em vez de misturar.
@@ -222,7 +283,7 @@ novidades <- monitorar(procs$numero, arquivo = "estado.rds")
 ## Chave e endpoints (se mudarem)
 
 **A chave do DataJud se atualiza sozinha.** O CNJ a troca de tempos em tempos
-e publica a vigente na [wiki](https://datajud-wiki.cnj.jus.br/api-publica/acesso).
+e publica a vigente na [wiki](https://datajud-wiki.cnj.jus.br/api-publica/acesso/).
 Quando o DataJud recusa a chave em uso, o RJud le a nova na wiki, tenta de novo
 e, se ela funcionar, guarda na pasta de cache do usuario
 (`tools::R_user_dir("RJud", "cache")`), para as proximas sessoes ja' sairem com
@@ -248,8 +309,13 @@ Para `datajud`/`djen` nao ha credenciamento nem certificado.
 
 ## Arquivos
 
-- `R/tribunais.R` — registro de numeracao CNJ (sigla por numero, alias DataJud).
+- `R/tribunais.R` — registro de numeracao CNJ (sigla por numero, alias DataJud,
+  os dois tribunais da Justica Federal de Minas).
 - `R/fontes.R` — as duas fontes (DataJud, DJEN) e o download do PDF do teor.
+- `R/datas.R` — leitura das datas das fontes (Date e POSIXct, sem converter fuso).
+- `R/texto.R` — limpeza do texto (HTML, entidades, caracteres invisiveis).
+- `R/movimentos.R` — categorias dos movimentos pela TPU do CNJ (`R/sysdata.rda`,
+  montada por `data-raw/tpu_movimentos.R` a partir do arquivo oficial).
 - `R/complementos.R` — as fontes de um tribunal so' (TRE-PA, TJDFT, TRT2, TRT23).
 - `R/acompanhar.R` — consolidacao das fontes e o metodo de impressao.
 - `R/lote.R` — buscar por parte (com varredura do passado), buscar por varias

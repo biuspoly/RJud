@@ -16,8 +16,6 @@ OCORRENCIA_STJ <- paste0(
   '"movimentos":[{"dataHora":"2025-03-01T00:00:00","codigo":51,"nome":"Conclusao"}]}}'
 )
 
-com_ocorrencias <- function(...) resposta_json(paste0('{"hits":{"hits":[', paste(c(...), collapse = ","), ']}}'))
-
 # Simula o DataJud (TJPE e STJ) e o IBGE, guardando os enderecos consultados.
 simular_datajud <- function(resposta_tjpe = com_ocorrencias(ocorrencia_tjpe()),
                             resposta_stj = com_ocorrencias(OCORRENCIA_STJ),

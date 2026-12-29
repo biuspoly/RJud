@@ -16,8 +16,11 @@ tem (ver acima).}
 }
 \value{
 Objeto \code{rjud_processo} com \verb{$dados}, \verb{$movimentos} (linha do tempo
-unificada), \verb{$comunicacoes} (texto + link), \verb{$decisoes} (as do TJDFT;
-vazia nos outros tribunais), \verb{$fontes} e \verb{$erros}.
+unificada: fonte, data, data_hora, descricao e categoria, a do movimento
+na tabela do CNJ, \code{NA} nas comunicacoes), \verb{$comunicacoes} (texto + link),
+\verb{$decisoes} (as do TJDFT; vazia nos outros tribunais), \verb{$fontes} e \verb{$erros}.
+\code{data} e as datas de \verb{$dados} sao Date; \code{data_hora} e' POSIXct, so' nos
+movimentos do DataJud (ver \code{\link[=datajud_processo]{datajud_processo()}}).
 }
 \description{
 Para um mesmo numero, consulta as fontes escolhidas e devolve um objeto

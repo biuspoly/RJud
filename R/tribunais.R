@@ -52,6 +52,11 @@
 
 #' Infere a sigla do tribunal pelo numero unico CNJ
 #'
+#' E' o tribunal que o numero diz. O processo da Justica Federal de Minas Gerais
+#' de antes de 19/08/2022 tem numero do TRF1 (`4.01.38xx`) e hoje tramita no
+#' TRF6: aqui sai `"TRF1"`, mas [datajud_processo()] e [acompanhar()] procuram
+#' esses processos nos dois tribunais.
+#'
 #' @param numero Numero no padrao NNNNNNN-DD.AAAA.J.TR.OOOO (formatado ou nao).
 #' @return A sigla (ex. "TJPE", "TRF5", "TRT6", "TRE-PA") ou NULL se nao reconhecer.
 #' @examples
@@ -79,6 +84,33 @@ sigla_por_numero <- function(numero) {
   sigla <- sigla_por_numero(numero)
   if (is.null(sigla)) return(NULL)
   paste0("api_publica_", tolower(sigla))
+}
+
+# A Justica Federal de Minas Gerais era do TRF1 e passou ao TRF6, instalado em
+# 19/08/2022 (Lei 14.226/2021). Os processos mantiveram o numero, que continua dizendo
+# TRF1: segmento 4, tribunal 01 e unidade de origem 38xx, a Secao Judiciaria de Minas
+# no TRF1. Em 29/12/2026, de 15 desses numeros, 12 so' estavam no DataJud do TRF6 e 3
+# estavam nos dois, com o andamento do TRF1 parado em 2022 e o do TRF6 ate' 2026.
+# Os que comecaram no 2o grau (4.01.0000) e nas turmas recursais nao dizem o estado.
+.MINAS_NO_TRF1 <- "40138"
+
+.da_justica_federal_de_minas <- function(numero) {
+  digitos <- .so_digitos(numero)
+  nchar(digitos) == 20 && substr(digitos, 14, 18) == .MINAS_NO_TRF1
+}
+
+# Os tribunais que podem ter o processo, na ordem de procurar: o que o numero diz e,
+# para a Justica Federal de Minas, o TRF6 antes do TRF1.
+.tribunais_do_numero <- function(numero) {
+  if (.da_justica_federal_de_minas(numero)) return(c("TRF6", "TRF1"))
+  sigla <- sigla_por_numero(numero)
+  if (is.null(sigla)) character(0) else sigla
+}
+
+.datajud_aliases <- function(numero) {
+  siglas <- .tribunais_do_numero(numero)
+  if (!length(siglas)) return(character(0))
+  paste0("api_publica_", tolower(siglas))
 }
 
 # Tribunal superior que recebe o recurso de cada segmento (J) da Justica. O numero

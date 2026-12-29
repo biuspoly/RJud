@@ -25,6 +25,8 @@ resposta_json <- function(corpo, status = 200) {
 
 resposta_sem_ocorrencias <- function() resposta_json('{"hits":{"hits":[]}}')
 
+com_ocorrencias <- function(...) resposta_json(paste0('{"hits":{"hits":[', paste(c(...), collapse = ","), ']}}'))
+
 resposta_do_datajud <- function(status) {
   corpo <- if (status == 200) {
     paste0('{"hits":{"hits":[{"_source":{"tribunal":"TJPE","classe":{"nome":"Procedimento Comum"},',
