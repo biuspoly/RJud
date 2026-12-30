@@ -155,8 +155,10 @@ madrugada. O POSIXct sai no fuso fixo de Brasilia (-03:00).
 - **O texto vem limpo.** Parte dos tribunais manda o teor em HTML (tabelas,
   negrito): ele vira texto corrido, com as quebras de linha no lugar. Saem
   tambem as entidades (`&atilde;` vira a letra) e os caracteres invisiveis.
-- **Paginas de 1000.** O DJEN atende ate' 1000 comunicacoes por pagina (e
-  informa o total da busca): menos pedidos, menos recusa por excesso de pedidos.
+- **Paginas de 1000.** O DJEN atende ate' 1000 comunicacoes por pagina: menos
+  pedidos, menos recusa por excesso de pedidos. A busca segue ate' uma pagina
+  incompleta (o total que o DJEN informa nao serve para isso: na busca so' com
+  tribunal e data, ele vem igual ao numero de itens da pagina).
 - **Ate' uns 10 mil por consulta.** O DJEN para de contar em 10 mil e nao
   entrega muito alem disso numa consulta so': passou disso, `attr(x, "falha")`
   avisa, e o caminho e' dividir o periodo (`buscar_por_parte()` com `janela_dias`)

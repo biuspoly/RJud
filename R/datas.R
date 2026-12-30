@@ -11,8 +11,8 @@
 .FUSO_DAS_DATAS <- "Etc/GMT+3"
 
 # list(data = Date, data_hora = POSIXct). Formatos: "AAAAMMDDhhmmss", "AAAAMMDD",
-# ISO com ou sem hora (o que vier depois dos segundos, fracao ou fuso, fica de fora)
-# e "DD/MM/AAAA". O resto vira NA.
+# ISO com ou sem hora (o que vier depois dos segundos, fracao ou fuso, fica de fora),
+# milissegundos desde 1970 e "DD/MM/AAAA". O resto vira NA.
 .ler_datas <- function(texto) {
   texto <- trimws(as.character(texto))
   quantos <- length(texto)
@@ -32,6 +32,14 @@
   hora_iso <- sub("^.{10}[T ]([0-9]{2}:[0-9]{2}(:[0-9]{2})?).*$", "\\1", texto[iso_com_hora])
   hora_iso[nchar(hora_iso) == 5] <- paste0(hora_iso[nchar(hora_iso) == 5], ":00")
   hora[iso_com_hora] <- hora_iso
+
+  # Milissegundos desde 1970 ("1474982644000" = 27/09/2016; em 27/12/2026, 5 de 1.000
+  # registros do TRE-AM, juscraper #1598). E' como o Elasticsearch do DataJud guarda a
+  # data, lendo o texto do tribunal como UTC; o relogio UTC devolve o que ele escreveu.
+  milissegundos <- !is.na(texto) & grepl("^[0-9]{13}$", texto)
+  instante <- as.POSIXct(as.numeric(texto[milissegundos]) / 1000, origin = "1970-01-01", tz = "UTC")
+  dia[milissegundos] <- format(instante, "%Y-%m-%d", tz = "UTC")
+  hora[milissegundos] <- format(instante, "%H:%M:%S", tz = "UTC")
 
   brasileira <- !is.na(texto) & grepl("^[0-9]{2}/[0-9]{2}/[0-9]{4}", texto)
   dia[brasileira] <- paste(substr(texto[brasileira], 7, 10), substr(texto[brasileira], 4, 5),

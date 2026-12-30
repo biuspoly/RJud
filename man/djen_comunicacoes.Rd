@@ -50,9 +50,11 @@ destinatarios (padrao \code{TRUE}; ver acima).}
 Uma tibble de comunicacoes. Se o DJEN recusou alguma pagina (HTTP
 diferente de 200, depois das novas tentativas), a tibble traz so' o que veio
 antes e o atributo \code{attr(x, "falha")} diz onde parou; sem falha, o atributo
-nao existe. Se parou em \code{max_paginas} antes de vir tudo (o DJEN informa o
-total; sem o total, quando a ultima pagina veio cheia),
-\code{attr(x, "limite_paginas")} traz o limite.
+nao existe. Se parou em \code{max_paginas} com a ultima pagina cheia (pode haver
+mais), \code{attr(x, "limite_paginas")} traz o limite. A busca para na primeira
+pagina incompleta: o total que o DJEN informa nao e' confiavel (para em 10
+mil e, na busca sem termo, so' com tribunal e data, vem igual ao numero de
+itens da pagina).
 }
 \description{
 Fonte publica e nacional. Busca por numero do processo, nome da parte (razao

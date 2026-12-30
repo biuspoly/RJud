@@ -1,3 +1,20 @@
+# RJud 0.9.1
+
+## Correcoes
+
+* `djen_comunicacoes()` sem termo de busca (so' `tribunal` e datas) parava na
+  primeira pagina: nessa busca o DJEN informa como total o numero de itens da
+  pagina, e a 0.9.0 parava quando chegava ao total (em 30/12/2026, um dia de um
+  tribunal trouxe 1.000 de 2.788 comunicacoes). O total deixou de servir para
+  parar: a busca segue ate' uma pagina incompleta, como antes da 0.9.0. Custa no
+  maximo um pedido a mais, quando o total e' multiplo do tamanho da pagina.
+
+## Novidades
+
+* Datas do DataJud em milissegundos desde 1970 (`"1474982644000"`, 27/09/2016)
+  agora sao lidas; antes viravam `NA`. Aparecem em poucos registros de alguns
+  tribunais (em 27/12/2026, 5 de 1.000 no TRE-AM).
+
 # RJud 0.9.0
 
 ## Mudancas que podem pedir ajuste em codigo existente
@@ -38,10 +55,10 @@
   do ultimo movimento 848, "Transito em julgado"); antes, so' no TRE-PA.
 * Processo que o DataJud nao tem: `$movimentos` vem vazio, mas com as colunas
   (antes, uma tabela sem colunas, em que filtrar dava erro).
-* `djen_comunicacoes()` pede 1000 comunicacoes por pagina (antes, 50) e para
-  quando chega ao total que o DJEN informa: muito menos pedidos, e menos recusa
-  por excesso de pedidos (HTTP 429). O DJEN para de contar em 10 mil e nao
-  entrega muito alem disso numa consulta; quando a consulta passa do limite,
+* `djen_comunicacoes()` pede 1000 comunicacoes por pagina (antes, 50): muito
+  menos pedidos, e menos recusa por excesso de pedidos (HTTP 429). O DJEN para
+  de contar em 10 mil e nao entrega muito alem disso numa consulta; quando a
+  consulta passa do limite,
   `attr(x, "falha")` agora diz isso, em vez de so' o codigo HTTP.
 
 ## Compatibilidade

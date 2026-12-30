@@ -32,19 +32,40 @@ test_that("itens vai de 5 a 1000; o padrao pede 1000 por pagina", {
   expect_match(pedidos$urls, "itensPorPagina=1000", fixed = TRUE)
 })
 
-test_that("para quando chega ao total que o DJEN informa", {
+test_that("o total do DJEN nao para a busca: segue ate' a pagina incompleta", {
   skip_if_not(exists("local_mocked_responses", envir = asNamespace("httr2")))
   pagina_1 <- lapply(1:5, function(indice) item_djen(indice, texto = paste("Texto", indice)))
   pagina_2 <- lapply(6:10, function(indice) item_djen(indice, texto = paste("Texto", indice)))
+  pagina_3 <- lapply(11:12, function(indice) item_djen(indice, texto = paste("Texto", indice)))
+
+  # Busca sem termo (so' tribunal e data), como o DJEN em 30/12/2026: o "total" de
+  # cada pagina e' o numero de itens dela.
+  pedidos <- new.env()
+  pedidos$urls <- character()
+  paginas <- list(pagina_1, pagina_2, pagina_3)
+  httr2::local_mocked_responses(function(req) {
+    pedidos$urls <- c(pedidos$urls, req$url)
+    pagina <- as.integer(sub("^.*[?&]pagina=([0-9]+).*$", "\\1", req$url))
+    itens_da_pagina <- if (pagina <= length(paginas)) paginas[[pagina]] else list()
+    httr2::response_json(body = list(items = itens_da_pagina, count = length(itens_da_pagina)))
+  })
+  resultado <- djen_comunicacoes(tribunal = "TJPE", data_inicio = "2024-05-02",
+                                 data_fim = "2024-05-02", itens = 5)
+  expect_equal(nrow(resultado), 12L)
+  expect_length(pedidos$urls, 3L)
+  expect_null(attr(resultado, "limite_paginas"))
+
+  # Total multiplo do tamanho da pagina: um pedido a mais, que volta vazio.
   pedidos <- simular_djen(list(pagina_1, pagina_2), total = 10)
   resultado <- djen_comunicacoes(nome = "X", itens = 5)
   expect_equal(nrow(resultado), 10L)
-  expect_length(pedidos$urls, 2L)  # a 2a pagina veio cheia, mas o total ja' tinha chegado
+  expect_length(pedidos$urls, 3L)
   expect_null(attr(resultado, "limite_paginas"))
 
-  # Limite de paginas antes do total: marcado.
-  simular_djen(list(pagina_1, pagina_2), total = 12)
+  # Limite de paginas com a ultima cheia: marcado.
+  simular_djen(list(pagina_1, pagina_2, pagina_3), total = 12)
   parcial <- djen_comunicacoes(nome = "X", itens = 5, max_paginas = 2)
+  expect_equal(nrow(parcial), 10L)
   expect_equal(attr(parcial, "limite_paginas"), 2)
 })
 

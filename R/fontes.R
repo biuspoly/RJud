@@ -574,9 +574,11 @@ classificar_decisao <- function(documento, texto) {
 #' @return Uma tibble de comunicacoes. Se o DJEN recusou alguma pagina (HTTP
 #'   diferente de 200, depois das novas tentativas), a tibble traz so' o que veio
 #'   antes e o atributo `attr(x, "falha")` diz onde parou; sem falha, o atributo
-#'   nao existe. Se parou em `max_paginas` antes de vir tudo (o DJEN informa o
-#'   total; sem o total, quando a ultima pagina veio cheia),
-#'   `attr(x, "limite_paginas")` traz o limite.
+#'   nao existe. Se parou em `max_paginas` com a ultima pagina cheia (pode haver
+#'   mais), `attr(x, "limite_paginas")` traz o limite. A busca para na primeira
+#'   pagina incompleta: o total que o DJEN informa nao e' confiavel (para em 10
+#'   mil e, na busca sem termo, so' com tribunal e data, vem igual ao numero de
+#'   itens da pagina).
 #' @section Mais de 10 mil comunicacoes:
 #' O DJEN conta ate' 10 mil e nao entrega muito alem disso numa consulta: em
 #' 29/12/2026, um dia com 10.981 comunicacoes veio inteiro, e uma semana do
@@ -603,7 +605,6 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
   itens_coletados <- list()
   falha <- NULL
   parou_no_limite <- FALSE
-  total_no_djen <- NA_real_
   pagina <- 1
   repeat {
     if (pagina > max_paginas) {
@@ -640,19 +641,21 @@ djen_comunicacoes <- function(numero = NULL, nome = NULL, oab = NULL, uf_oab = N
       break
     }
     json <- .resp_json_tolerante(resposta)$json
-    # O DJEN manda o total da busca em "count", mas para de contar em 10 mil: 10000
-    # quer dizer "10 mil ou mais" (em 29/12/2026, um dia com count 10000 trouxe 10981).
-    total_no_djen <- suppressWarnings(as.numeric(json$count %||% NA_real_))
-    if (!is.na(total_no_djen) && total_no_djen >= .DJEN_TETO_DA_CONTAGEM) total_no_djen <- NA_real_
     itens_da_pagina <- json$items %||% json$content %||% json$data %||% list()
     if (!length(itens_da_pagina)) break
     itens_coletados <- c(itens_coletados, itens_da_pagina)
+    # O "count" do DJEN nao serve para parar: para em 10 mil (10000 = "10 mil ou mais";
+    # em 29/12/2026, um dia com count 10000 trouxe 10981) e, na busca sem termo (so'
+    # tribunal e data), vem com o numero de itens da propria pagina (30/12/2026). Fica so'
+    # na mensagem de progresso, quando promete mais do que a pagina trouxe.
     if (isTRUE(progresso)) {
+      total_no_djen <- suppressWarnings(as.numeric(json$count %||% NA_real_))
+      total_valido <- !is.na(total_no_djen) && total_no_djen > length(itens_da_pagina) &&
+        total_no_djen < .DJEN_TETO_DA_CONTAGEM
       message(sprintf("DJEN pagina %d: %d itens (acumulado %d%s)",
                       pagina, length(itens_da_pagina), length(itens_coletados),
-                      if (is.na(total_no_djen)) "" else sprintf(" de %d", as.integer(total_no_djen))))
+                      if (total_valido) sprintf(" de %d", as.integer(total_no_djen)) else ""))
     }
-    if (!is.na(total_no_djen) && length(itens_coletados) >= total_no_djen) break
     if (length(itens_da_pagina) < itens) break
     pagina <- pagina + 1
   }

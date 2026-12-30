@@ -16,6 +16,13 @@ test_that("as datas das fontes viram Date e POSIXct, sem converter fuso", {
   expect_equal(attr(datas$data_hora, "tzone"), "Etc/GMT+3")
 })
 
+test_that("milissegundos desde 1970 viram a data e a hora do relogio UTC", {
+  datas <- .ler_datas(c("1474982644000", "1474934400000", "147498264400", "14749826440000"))
+  expect_equal(format(datas$data), c("2016-09-27", "2016-09-27", NA, NA))
+  expect_equal(format(datas$data_hora, "%Y-%m-%d %H:%M:%S"),
+               c("2016-09-27 13:24:04", "2016-09-27 00:00:00", NA, NA))
+})
+
 test_that("a meia-noite do inicio do antigo horario de verao nao vira NA", {
   # Em 04/11/2018 os relogios pularam de 00:00 para 01:00 em Brasilia.
   datas <- .ler_datas("2018-11-04T00:30:00.000Z")
