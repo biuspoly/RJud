@@ -131,6 +131,25 @@ tpu_movimentos()                              # a tabela (versao em attr(, "vers
 julgado" (codigo 848 da TPU), em qualquer tribunal e instancia, e por isso
 tambem sai no resumo de `acompanhar_lote()`.
 
+### Resultado do julgamento
+
+`resultado_julgamento()` diz como o processo foi julgado em cada instancia
+(procedente, improcedente, acordo, provido, nao provido...), pelo movimento de
+julgamento que o tribunal registrou no DataJud:
+
+```r
+resultado_julgamento("0000000-00.0000.8.17.0000")
+# tribunal, grau, resultado, codigo, descricao, data, data_hora, demais_resultados
+```
+
+E' o que o tribunal registrou, e nao a leitura da decisao. Com mais de um
+julgamento na mesma instancia, vale o primeiro, e os outros ficam em
+`demais_resultados` (a sentenca pode ter sido anulada depois). Os embargos de
+declaracao nao contam como resultado. Instancia sem movimento de julgamento sai
+com `resultado` `NA`, o que nao quer dizer pendente: o DataJud pode nao ter o
+movimento. A lista de codigos segue a do juscraper (Python), conferida na tabela
+do CNJ que vem no pacote.
+
 ### Datas
 
 As datas saem como data de verdade: `data` e' Date, e `data_hora` (so' nos
@@ -144,6 +163,11 @@ poe na hora nem sempre e' UTC. Em 29/12/2026, na maioria dos tribunais a hora
 dos movimentos se concentrava no expediente de Brasilia, ou seja, era a hora de
 Brasilia com o rotulo errado; converter mudaria o dia dos movimentos da
 madrugada. O POSIXct sai no fuso fixo de Brasilia (-03:00).
+
+As datas de enfeite viram `NA`: 30/12/1899, 01/01/1900 e 01/01/1970, o "zero" de
+data que alguns sistemas gravam no lugar da data que falta. Em 30/12/2026, o
+DataJud tinha 2.367.474 processos do TJMG ajuizados em 01/01/1900; no portal do
+tribunal, a distribuicao tem data de verdade.
 
 ### Comunicacoes do DJEN
 

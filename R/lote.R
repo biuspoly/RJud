@@ -543,7 +543,7 @@ monitorar <- function(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ..
 
 # O estado do monitorar(): por processo (digitos do numero), as chaves dos movimentos
 # ja' vistos. A versao das chaves fica num atributo.
-.VERSAO_DAS_CHAVES <- 2L
+.VERSAO_DAS_CHAVES <- 3L
 
 .estado_novo <- function() structure(list(), versao_das_chaves = .VERSAO_DAS_CHAVES)
 
@@ -556,14 +556,23 @@ monitorar <- function(numeros, arquivo = "rjud_estado.rds", progresso = TRUE, ..
   paste(fonte, quando, descricao)
 }
 
-# Ate' a versao 0.8.0, a chave levava a data como a fonte mandou ("datajud
-# 2024-01-01T10:00:00.000Z Distribuicao"). Ela vira a chave de agora, para os
-# movimentos ja' vistos nao voltarem como novidade.
+# As chaves gravadas por versoes anteriores viram as de agora, para os movimentos ja'
+# vistos nao voltarem como novidade. Ate' a 0.8.0 (sem versao), a chave levava a data
+# como a fonte mandou ("datajud 2024-01-01T10:00:00.000Z Distribuicao"); na 0.9.x
+# (versao 2), as datas de enfeite ainda eram datas, e agora sao NA.
 .estado_atualizado <- function(estado) {
-  if (identical(attr(estado, "versao_das_chaves"), .VERSAO_DAS_CHAVES)) return(estado)
-  for (digitos in names(estado)) estado[[digitos]] <- .chaves_de_agora(estado[[digitos]])
+  versao <- attr(estado, "versao_das_chaves")
+  if (identical(versao, .VERSAO_DAS_CHAVES)) return(estado)
+  for (digitos in names(estado)) {
+    estado[[digitos]] <- if (identical(versao, 2L)) .chaves_sem_enfeite(estado[[digitos]]) else .chaves_de_agora(estado[[digitos]])
+  }
   attr(estado, "versao_das_chaves") <- .VERSAO_DAS_CHAVES
   estado
+}
+
+.chaves_sem_enfeite <- function(chaves) {
+  padrao <- sprintf("^(\\S+) (%s)( [0-9]{2}:[0-9]{2}:[0-9]{2})? ", paste(.DATAS_DE_ENFEITE, collapse = "|"))
+  sub(padrao, "\\1 NA ", chaves)
 }
 
 .chaves_de_agora <- function(chaves_antigas) {

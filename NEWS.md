@@ -1,3 +1,23 @@
+# RJud 0.10.0
+
+## Mudancas que podem pedir ajuste em codigo existente
+
+* As datas de enfeite viram `NA`: 30/12/1899, 01/01/1900 e 01/01/1970, o "zero"
+  de data que alguns sistemas gravam no lugar da data que falta. Em 30/12/2026,
+  o DataJud tinha 2.367.474 processos do TJMG ajuizados em 01/01/1900 e 17 do
+  TJSP em 30/12/1899; no portal do tribunal, esses processos tem data de verdade.
+  Vale para `data_ajuizamento` e para todas as outras datas lidas das fontes.
+  O arquivo de estado de `monitorar()` gravado pela 0.9.x continua valendo: o
+  movimento com data de enfeite ja' visto nao volta como novidade.
+
+## Novidades
+
+* Nova `resultado_julgamento()`: como o processo foi julgado em cada instancia
+  (procedente, improcedente, acordo, provido, nao provido...), pelos movimentos
+  do DataJud e pela tabela de movimentos do CNJ. Recebe o numero, o resultado de
+  `datajud_processo()` ou uma tabela de movimentos. A lista de codigos segue a do
+  juscraper (Python), conferida codigo a codigo na tabela do CNJ que vem no pacote.
+
 # RJud 0.9.1
 
 ## Correcoes

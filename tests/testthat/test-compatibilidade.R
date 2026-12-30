@@ -32,7 +32,7 @@ test_that("monitorar: o estado da 0.8.0 nao faz os movimentos ja' vistos voltare
   expect_message(novidades <- monitorar("1234567-89.2024.8.17.0001", arquivo = arquivo, progresso = FALSE),
                  "Nenhuma novidade")
   expect_equal(nrow(novidades), 0L)
-  expect_equal(attr(readRDS(arquivo), "versao_das_chaves"), 2L)
+  expect_equal(attr(readRDS(arquivo), "versao_das_chaves"), 3L)
 
   # Um movimento novo aparece, com a categoria.
   movimentos <- rbind(tibble::tibble(fonte = "datajud", data = as.Date("2024-04-01"),
@@ -55,6 +55,40 @@ test_that("as chaves antigas viram as de agora, mesmo sem data ou sem descricao"
                  "datajud NA Sem data",
                  "datajud 2024-01-01 09:00:00 "))
   expect_equal(.chaves_de_agora(character(0)), character(0))
+})
+
+test_that("monitorar: o estado da 0.9.x com data de enfeite nao faz o movimento voltar", {
+  arquivo <- tempfile(fileext = ".rds")
+  on.exit(unlink(arquivo), add = TRUE)
+  # Como a 0.9.x gravava (versao 2): 01/01/1900 ainda era data.
+  estado_09 <- structure(list(`12345678920248170001` = c(
+    "datajud 2024-03-01 15:30:00 Mero expediente",
+    "datajud 1900-01-01 00:00:00 Distribuicao",
+    "djen 2024-02-10 [comunicacao] Intimacao - 1a Vara")), versao_das_chaves = 2L)
+  saveRDS(estado_09, arquivo)
+
+  # A mesma linha do tempo, lida agora: a distribuicao sem data.
+  movimentos <- linha_do_tempo_inventada()
+  movimentos$data[2] <- NA
+  movimentos$data_hora[2] <- NA
+  local_mocked_bindings(acompanhar = function(numero, ...) processo_inventado(movimentos))
+  expect_message(novidades <- monitorar("1234567-89.2024.8.17.0001", arquivo = arquivo, progresso = FALSE),
+                 "Nenhuma novidade")
+  expect_equal(nrow(novidades), 0L)
+  expect_equal(attr(readRDS(arquivo), "versao_das_chaves"), 3L)
+})
+
+test_that("as chaves da 0.9.x perdem so' a data de enfeite", {
+  expect_equal(.chaves_sem_enfeite(c("datajud 1900-01-01 00:00:00 Distribuicao",
+                                     "datajud 1899-12-30 Arquivamento",
+                                     "djen 1970-01-01 [comunicacao] X",
+                                     "datajud 2024-03-01 15:30:00 Mero expediente 1900-01-01",
+                                     "datajud NA Sem data")),
+               c("datajud NA Distribuicao",
+                 "datajud NA Arquivamento",
+                 "djen NA [comunicacao] X",
+                 "datajud 2024-03-01 15:30:00 Mero expediente 1900-01-01",
+                 "datajud NA Sem data"))
 })
 
 test_that("varredura: a pasta da 0.8.0 (itens = 50, janela no formato antigo) continua valendo", {

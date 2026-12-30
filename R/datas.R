@@ -10,9 +10,16 @@
 # fixo de Brasilia, sem horario de verao, que nao deixa hora nenhuma inexistente.
 .FUSO_DAS_DATAS <- "Etc/GMT+3"
 
+# O "zero" de data de cada sistema, gravado no lugar da data que falta: 30/12/1899
+# (Delphi, Excel, OLE), 01/01/1900 e 01/01/1970 (o inicio da contagem do Unix). Em
+# 30/12/2026, o DataJud tinha 2.367.474 processos do TJMG ajuizados em 01/01/1900 e 17
+# do TJSP em 30/12/1899; no portal do tribunal, esses processos tem data de verdade
+# (juscraper #1598). Viram NA.
+.DATAS_DE_ENFEITE <- c("1899-12-30", "1900-01-01", "1970-01-01")
+
 # list(data = Date, data_hora = POSIXct). Formatos: "AAAAMMDDhhmmss", "AAAAMMDD",
 # ISO com ou sem hora (o que vier depois dos segundos, fracao ou fuso, fica de fora),
-# milissegundos desde 1970 e "DD/MM/AAAA". O resto vira NA.
+# milissegundos desde 1970 e "DD/MM/AAAA". O resto vira NA, e as datas de enfeite tambem.
 .ler_datas <- function(texto) {
   texto <- trimws(as.character(texto))
   quantos <- length(texto)
@@ -46,6 +53,7 @@
                            substr(texto[brasileira], 1, 2), sep = "-")
 
   data <- as.Date(dia, format = "%Y-%m-%d")
+  data[!is.na(data) & format(data) %in% .DATAS_DE_ENFEITE] <- NA
   data_hora <- as.POSIXct(rep(NA_real_, quantos), origin = "1970-01-01", tz = .FUSO_DAS_DATAS)
   tem_hora <- !is.na(data) & !is.na(hora)
   data_hora[tem_hora] <- as.POSIXct(paste(dia[tem_hora], hora[tem_hora]), format = "%Y-%m-%d %H:%M:%S",

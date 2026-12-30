@@ -23,6 +23,13 @@ test_that("milissegundos desde 1970 viram a data e a hora do relogio UTC", {
                c("2016-09-27 13:24:04", "2016-09-27 00:00:00", NA, NA))
 })
 
+test_that("as datas de enfeite viram NA, em qualquer formato; as vizinhas ficam", {
+  datas <- .ler_datas(c("19000101000000", "18991230000000", "1970-01-01T00:00:00.000Z", "01/01/1900",
+                        "0000000000000", "19000102000000", "18991231", "1970-01-02", "19691231"))
+  expect_equal(format(datas$data), c(NA, NA, NA, NA, NA, "1900-01-02", "1899-12-31", "1970-01-02", "1969-12-31"))
+  expect_true(all(is.na(datas$data_hora[1:5])))
+})
+
 test_that("a meia-noite do inicio do antigo horario de verao nao vira NA", {
   # Em 04/11/2018 os relogios pularam de 00:00 para 01:00 em Brasilia.
   datas <- .ler_datas("2018-11-04T00:30:00.000Z")
